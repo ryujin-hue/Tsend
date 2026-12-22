@@ -216,6 +216,7 @@ export default function HistoryPage() {
             </p>
           </div>
         ) : (
+          <>
           <div className="md:hidden space-y-3 p-3">
             {filtered.map((job) => {
               const pct = job.totalSends ? Math.round((job.completedSends / job.totalSends) * 100) : 0;
@@ -324,6 +325,7 @@ export default function HistoryPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
