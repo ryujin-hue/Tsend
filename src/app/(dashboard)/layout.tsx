@@ -179,7 +179,10 @@ export default function DashboardLayout({
         {/* Top Bar */}
         <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="min-w-0 lg:hidden" aria-hidden="true" />
+            <Link href="/" className="lg:hidden flex items-center gap-2 shrink-0" aria-label="Tsend — Utama">
+              <img src="/brand/tsend-app-icon.svg" alt="Tsend" className="h-9 w-9 object-contain" />
+              <span className="text-sm font-bold tracking-tight text-slate-900">Tsend</span>
+            </Link>
 
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-slate-900 truncate leading-tight">
