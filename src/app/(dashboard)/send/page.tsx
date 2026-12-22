@@ -46,6 +46,7 @@ import {
   type ImageItem,
   type SendJobItem,
   type StoredGroup,
+  type WatermarkSettings,
 } from "@/lib/local-store";
 import { executeSendJob } from "@/lib/telegram-client";
 
@@ -100,6 +101,10 @@ export default function SendPage() {
   const [albumSize, setAlbumSize] = useState(10);
   const [delayMs, setDelayMs] = useState(1200);
   const [caption, setCaption] = useState("");
+  const [watermarkEnabled, setWatermarkEnabled] = useState(false);
+  const [watermarkText, setWatermarkText] = useState("@username");
+  const [watermarkPosition, setWatermarkPosition] = useState<WatermarkSettings["position"]>("bottom-right");
+  const [watermarkOpacity, setWatermarkOpacity] = useState(0.65);
   const [captionPresets, setCaptionPresets] = useState<CaptionPreset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [draggedImageId, setDraggedImageId] = useState<string | null>(null);
@@ -248,6 +253,7 @@ export default function SendPage() {
       albumSize,
       delayMs,
       caption: caption.trim() || null,
+      watermark: { enabled: watermarkEnabled, text: watermarkText, position: watermarkPosition, opacity: watermarkOpacity },
       topicByGroup: Object.fromEntries(pickedGroups.map((group) => [group.id, topicSelections[group.id] && topicSelections[group.id] !== "general" ? Number(topicSelections[group.id]) : null])),
     });
 
@@ -664,6 +670,20 @@ export default function SendPage() {
               </div>
               {captionPresets.length > 0 && <div className="flex flex-wrap gap-1.5">{captionPresets.map((preset) => <span key={preset.id} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px]"><button type="button" onClick={() => setCaption(preset.caption)}>{preset.name}</button><button type="button" aria-label={`Padam ${preset.name}`} onClick={() => persistPresets(captionPresets.filter((item) => item.id !== preset.id))} className="text-rose-600">×</button></span>)}</div>}
             </div>
+            <section className="rounded-xl border border-slate-200 p-3 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div><p className="text-xs font-semibold text-slate-800">Tera Air (Watermark)</p><p className="text-[11px] text-slate-500">Diterapkan pada salinan semasa penghantaran sahaja.</p></div>
+                <Switch checked={watermarkEnabled} onCheckedChange={setWatermarkEnabled} />
+              </div>
+              {watermarkEnabled && <>
+                <Input value={watermarkText} onChange={(event) => setWatermarkText(event.target.value)} maxLength={80} placeholder="@username" className="h-9 rounded-lg text-xs" />
+                <Select value={watermarkPosition} onValueChange={(value) => setWatermarkPosition(value as WatermarkSettings["position"])}>
+                  <SelectTrigger className="h-9 rounded-lg text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="bottom-right">Bawah Kanan</SelectItem><SelectItem value="bottom-left">Bawah Kiri</SelectItem><SelectItem value="center">Tengah</SelectItem></SelectContent>
+                </Select>
+                <div><div className="mb-1 flex justify-between text-[11px] text-slate-500"><span>Kelegapan</span><span>{Math.round(watermarkOpacity * 100)}%</span></div><Slider min={10} max={100} step={5} value={[Math.round(watermarkOpacity * 100)]} onValueChange={([value]) => setWatermarkOpacity(value / 100)} /></div>
+              </>}
+            </section>
             <section className="rounded-xl border border-slate-200 bg-[#F6F8FB] p-3 space-y-2">
               <p className="text-[11px] font-semibold text-slate-600">Pratonton Telegram</p>
               <div className="ml-auto max-w-[92%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800 shadow-sm">
