@@ -306,6 +306,9 @@ export async function executeSendJob(
         try {
           const formData = new FormData();
           formData.append("chat_id", batch[0].groupChatId);
+          if (batch[0].messageThreadId != null) {
+            formData.append("message_thread_id", String(batch[0].messageThreadId));
+          }
           const media = [];
 
           for (let idx = 0; idx < batch.length; idx++) {
@@ -411,6 +414,9 @@ export async function executeSendJob(
         }
         const formData = new FormData();
         formData.append("chat_id", rec.groupChatId);
+        if (rec.messageThreadId != null) {
+          formData.append("message_thread_id", String(rec.messageThreadId));
+        }
         formData.append("photo", img.blob, img.fileName);
         const caption = job.caption || img.caption || "";
         if (caption) {
