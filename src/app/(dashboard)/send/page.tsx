@@ -55,6 +55,31 @@ interface LogEntry {
   time: string;
 }
 
+interface CaptionPreset {
+  id: string;
+  name: string;
+  caption: string;
+}
+
+function sanitizeCaptionHtml(value: string): string {
+  if (typeof DOMParser === "undefined") return value.replace(/[<>]/g, "");
+  const parsed = new DOMParser().parseFromString(value, "text/html");
+  const allowed = new Set(["B", "STRONG", "I", "EM", "U", "S", "CODE", "PRE", "A"]);
+  const clean = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent || "";
+    if (!(node instanceof HTMLElement)) return "";
+    const children = Array.from(node.childNodes).map(clean).join("");
+    if (!allowed.has(node.tagName)) return children;
+    if (node.tagName === "A") {
+      const href = node.getAttribute("href") || "";
+      if (!/^https?:\\/\\//i.test(href)) return children;
+      return `<a href="${href.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" rel="noopener noreferrer">${children}</a>`;
+    }
+    return `<${node.tagName.toLowerCase()}>${children}</${node.tagName.toLowerCase()}>`;
+  };
+  return Array.from(parsed.body.childNodes).map(clean).join("");
+}
+
 export default function SendPage() {
   const [images, setImages] = useState<ImageItem[]>([]);
   const [groups, setGroups] = useState<StoredGroup[]>([]);
@@ -75,6 +100,9 @@ export default function SendPage() {
   const [albumSize, setAlbumSize] = useState(10);
   const [delayMs, setDelayMs] = useState(1200);
   const [caption, setCaption] = useState("");
+  const [captionPresets, setCaptionPresets] = useState<CaptionPreset[]>([]);
+  const [presetName, setPresetName] = useState("");
+  const [draggedImageId, setDraggedImageId] = useState<string | null>(null);
 
   // Execution state
   const [sending, setSending] = useState(false);
@@ -91,6 +119,12 @@ export default function SendPage() {
     setAlbumSize(prefs.albumSize);
     setDelayMs(prefs.delayMs);
     setHasToken(Boolean(getStoredBotToken()));
+    try {
+      const savedPresets = JSON.parse(localStorage.getItem("tsend_caption_presets_v1") || "[]") as CaptionPreset[];
+      setCaptionPresets(Array.isArray(savedPresets) ? savedPresets : []);
+    } catch {
+      setCaptionPresets([]);
+    }
     try {
       const savedTopics = JSON.parse(localStorage.getItem("tsend_forum_topics_v1") || "{}") as Record<string, Array<{ messageThreadId: number; name: string }>>;
       setTopicRegistry(savedTopics);
@@ -151,7 +185,37 @@ export default function SendPage() {
     );
   };
 
+  const orderedImages = selectedImages
+    .map((id) => images.find((image) => image.id === id))
+    .filter((image): image is ImageItem => Boolean(image));
   const totalHits = selectedImages.length * selectedGroups.length;
+
+  const moveSelectedImage = (id: string, offset: number) => {
+    setSelectedImages((current) => {
+      const index = current.indexOf(id);
+      const nextIndex = index + offset;
+      if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return current;
+      const next = [...current];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      return next;
+    });
+  };
+
+  const persistPresets = (next: CaptionPreset[]) => {
+    setCaptionPresets(next);
+    localStorage.setItem("tsend_caption_presets_v1", JSON.stringify(next));
+  };
+
+  const saveCaptionPreset = () => {
+    const name = presetName.trim();
+    if (!name || !caption.trim()) {
+      toast.error("Masukkan nama templat dan kapsyen terlebih dahulu.");
+      return;
+    }
+    persistPresets([...captionPresets, { id: `cap_${Date.now()}`, name, caption }]);
+    setPresetName("");
+    toast.success("Templat kapsyen disimpan.");
+  };
 
   const progressPct = useMemo(() => {
     if (!activeJob || activeJob.totalSends === 0) return 0;
@@ -171,9 +235,10 @@ export default function SendPage() {
       return;
     }
 
-    const pickedImages = images
-      .filter((i) => selectedImages.includes(i.id))
-      .map((i) => ({ id: i.id, fileName: i.fileName }));
+    const pickedImages = selectedImages
+      .map((id) => images.find((image) => image.id === id))
+      .filter((image): image is ImageItem => Boolean(image))
+      .map((image) => ({ id: image.id, fileName: image.fileName }));
     const pickedGroups = groups.filter((g) => selectedGroups.includes(g.id));
 
     const job = createJob({
@@ -381,6 +446,37 @@ export default function SendPage() {
             </div>
           </section>
 
+          {orderedImages.length > 0 && (
+            <section className="surface-card p-4 space-y-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Turutan Album</h2>
+                <p className="text-xs text-slate-500">Gambar pertama menjadi kulit hadapan dan menerima kapsyen utama. Seret untuk menyusun atau gunakan anak panah.</p>
+              </div>
+              <div className="space-y-2">
+                {orderedImages.map((image, index) => (
+                  <div key={image.id} draggable onDragStart={() => setDraggedImageId(image.id)} onDragOver={(event) => event.preventDefault()} onDrop={() => {
+                    if (!draggedImageId || draggedImageId === image.id) return;
+                    setSelectedImages((current) => {
+                      const next = [...current];
+                      const from = next.indexOf(draggedImageId);
+                      const to = next.indexOf(image.id);
+                      if (from < 0 || to < 0) return current;
+                      next.splice(to, 0, ...next.splice(from, 1));
+                      return next;
+                    });
+                    setDraggedImageId(null);
+                  }} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                    <Badge className="bg-sky-600 text-white">{index + 1}</Badge>
+                    <img src={image.thumbnailUrl} alt="" className="h-9 w-9 rounded-md object-cover" />
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">{image.fileName}</span>
+                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === 0} onClick={() => moveSelectedImage(image.id, -1)} aria-label="Alih ke atas">↑</Button>
+                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === orderedImages.length - 1} onClick={() => moveSelectedImage(image.id, 1)} aria-label="Alih ke bawah">↓</Button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Select Groups */}
           <section className="surface-card overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
@@ -554,18 +650,28 @@ export default function SendPage() {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700">
-                Kapsyen (pilihan · menyokong HTML)
-              </label>
-              <Textarea
-                rows={4}
-                placeholder="Contoh: <b>Promosi Hari Ini!</b>"
-                value={caption}
-                onChange={(e) => setCaption(e.target.value)}
-                className="rounded-xl text-sm resize-none"
-              />
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-slate-700">Kapsyen (HTML Telegram)</label>
+              <Textarea rows={4} placeholder="Contoh: <b>Promosi Hari Ini!</b>" value={caption} onChange={(event) => setCaption(event.target.value)} className="rounded-xl text-sm resize-none" />
+              <div className="flex flex-wrap gap-1.5">
+                {["{filename}", "{index}", "{date}"].map((variable) => (
+                  <Button key={variable} type="button" size="sm" variant="outline" className="h-7 rounded-lg px-2 text-[11px]" onClick={() => setCaption((current) => current + variable)}>{variable}</Button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Input value={presetName} onChange={(event) => setPresetName(event.target.value)} placeholder="Nama templat" className="h-9 min-w-0 rounded-lg text-xs" />
+                <Button type="button" size="sm" variant="outline" className="rounded-lg" onClick={saveCaptionPreset}>Simpan</Button>
+              </div>
+              {captionPresets.length > 0 && <div className="flex flex-wrap gap-1.5">{captionPresets.map((preset) => <span key={preset.id} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px]"><button type="button" onClick={() => setCaption(preset.caption)}>{preset.name}</button><button type="button" aria-label={`Padam ${preset.name}`} onClick={() => persistPresets(captionPresets.filter((item) => item.id !== preset.id))} className="text-rose-600">×</button></span>)}</div>}
             </div>
+            <section className="rounded-xl border border-slate-200 bg-[#F6F8FB] p-3 space-y-2">
+              <p className="text-[11px] font-semibold text-slate-600">Pratonton Telegram</p>
+              <div className="ml-auto max-w-[92%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800 shadow-sm">
+                {orderedImages.length > 0 && <div className="grid grid-cols-2 gap-1 mb-2">{orderedImages.slice(0, Math.min(albumSize, 4)).map((image) => <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />)}</div>}
+                <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
+                <p className="mt-1 text-right text-[9px] text-slate-500">✓✓</p>
+              </div>
+            </section>
 
             {/* Summary */}
             <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5 space-y-1.5 text-xs">
@@ -602,6 +708,13 @@ export default function SendPage() {
             </Button>
           </section>
         </aside>
+      </div>
+
+      <div className="lg:hidden fixed bottom-16 inset-x-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+          <div className="min-w-0 text-xs"><p className="font-semibold text-slate-900">{selectedImages.length} gambar × {selectedGroups.length} group</p><p className="text-slate-500">{totalHits} penghantaran</p></div>
+          <Button onClick={handleStart} disabled={sending || totalHits === 0} className="h-10 shrink-0 rounded-xl bg-sky-600 text-white hover:bg-sky-700"><Send className="mr-2 h-4 w-4" />Hantar Sekarang</Button>
+        </div>
       </div>
 
       {/* Live Progress Modal */}

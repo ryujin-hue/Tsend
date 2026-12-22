@@ -187,6 +187,7 @@ export default function ZipStudioPage() {
   const [topics, setTopics] = useState<SavedTopic[]>([]);
   const [selectedTopic, setSelectedTopic] = useState("general");
   const [topicName, setTopicName] = useState("");
+  const [autoTopicsByFolder, setAutoTopicsByFolder] = useState(false);
   const [archive, setArchive] = useState<File | null>(null);
   const [entries, setEntries] = useState<ExtractedZipFile[]>([]);
   const [busy, setBusy] = useState(false);
@@ -294,11 +295,41 @@ export default function ZipStudioPage() {
     setLogs(["Memulakan penghantaran ke Telegram..."]);
     let successCount = 0;
     const failedNames: string[] = [];
+    const topicByFolder = new Map<string, number | null>();
+    if (autoTopicsByFolder) {
+      const allTopics = JSON.parse(localStorage.getItem(TOPICS_KEY) || "{}") as Record<string, SavedTopic[]>;
+      const groupTopics = [...(allTopics[selectedGroup.id] || topics)];
+      const folders = Array.from(new Set(entries.map((entry) => entry.path.includes("/") ? entry.path.split("/")[0] : "")));
+      for (const folder of folders) {
+        if (!folder) {
+          topicByFolder.set(folder, null);
+          continue;
+        }
+        let topic = groupTopics.find((item) => item.name.toLowerCase() === folder.toLowerCase());
+        if (!topic) {
+          try {
+            topic = await createTelegramForumTopic(token, selectedGroup.chatId, folder);
+            groupTopics.push(topic);
+            setLogs((current) => [`Topic "${folder}" dicipta.`, ...current].slice(0, 30));
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Gagal mencipta Topic.";
+            setLogs((current) => [`Topic "${folder}" gagal dicipta: ${message}`, ...current].slice(0, 30));
+            throw error;
+          }
+        }
+        topicByFolder.set(folder, topic.messageThreadId);
+      }
+      allTopics[selectedGroup.id] = groupTopics;
+      localStorage.setItem(TOPICS_KEY, JSON.stringify(allTopics));
+      setTopics(groupTopics);
+    }
     for (let index = 0; index < entries.length; index++) {
       const entry = entries[index];
       try {
         const caption = `📁 ${escapeCaption(entry.path)}`;
-        await sendFileToTopic(token, selectedGroup.chatId, selectedThreadId, entry.file, caption);
+        const folder = entry.path.includes("/") ? entry.path.split("/")[0] : "";
+        const threadId = autoTopicsByFolder ? topicByFolder.get(folder) ?? null : selectedThreadId;
+        await sendFileToTopic(token, selectedGroup.chatId, threadId, entry.file, caption);
         successCount++;
         setSent(successCount);
         setLogs((current) => [`✓ ${entry.path}`, ...current].slice(0, 30));
@@ -410,6 +441,10 @@ export default function ZipStudioPage() {
                   {topics.map((topic) => <SelectItem key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</SelectItem>)}
                 </SelectContent>
               </Select>
+            </label>
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+              <span className="min-w-0"><span className="block text-xs font-semibold text-slate-800">Cipta Topic automatik mengikut nama folder</span><span className="block text-[11px] text-slate-500">Fail dalam subfolder dihantar ke Topic folder; fail akar ke General.</span></span>
+              <input type="checkbox" checked={autoTopicsByFolder} onChange={(event) => setAutoTopicsByFolder(event.target.checked)} disabled={busy} className="h-4 w-4 accent-sky-600" />
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <Input value={topicName} onChange={(event) => setTopicName(event.target.value)} maxLength={128} placeholder="Nama Topic baharu..." disabled={busy} className="h-11 min-w-0 flex-1 rounded-xl text-sm" />

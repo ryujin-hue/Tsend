@@ -241,6 +241,13 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function expandCaption(template: string, fileName: string, index: number): string {
+  const date = new Date();
+  const formattedDate = `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
+  const filename = fileName.replace(/\\.[^.]+$/, "");
+  return template.replace(/\\{filename\\}/g, filename).replace(/\\{index\\}/g, String(index)).replace(/\\{date\\}/g, formattedDate);
+}
+
 export async function executeSendJob(
   initialJob: SendJobItem,
   botToken: string,
@@ -320,7 +327,9 @@ export async function executeSendJob(
             const fieldName = `file${idx}`;
             formData.append(fieldName, img.blob, img.fileName);
             const itemCaption =
-              idx === 0 ? job.caption || img.caption || undefined : undefined;
+              idx === 0
+                ? (job.caption ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1) : img.caption || undefined)
+                : undefined;
             media.push({
               type: "photo",
               media: `attach://${fieldName}`,
@@ -418,7 +427,9 @@ export async function executeSendJob(
           formData.append("message_thread_id", String(rec.messageThreadId));
         }
         formData.append("photo", img.blob, img.fileName);
-        const caption = job.caption || img.caption || "";
+        const caption = job.caption
+          ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1)
+          : img.caption || "";
         if (caption) {
           formData.append("caption", caption);
           formData.append("parse_mode", "HTML");
