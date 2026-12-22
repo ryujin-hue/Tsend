@@ -664,7 +664,7 @@ export default function SendPage() {
               {watermarkEnabled && <>
                 <Select value={watermarkMode} onValueChange={(value) => setWatermarkMode(value as "text" | "logo")}>
                   <SelectTrigger className="h-9 rounded-lg text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="text">Teks</SelectItem><SelectItem value="logo">Logo Lut Sinar (/logo-watermark.png)</SelectItem></SelectContent>
+                  <SelectContent><SelectItem value="text">Teks</SelectItem><SelectItem value="logo">Logo Lut Sinar (/brand/tsend-logo-watermark.svg)</SelectItem></SelectContent>
                 </Select>
                 {watermarkMode === "text" && <Input value={watermarkText} onChange={(event) => setWatermarkText(event.target.value)} maxLength={80} placeholder="@username" className="h-9 rounded-lg text-xs" />}
                 <Select value={watermarkPosition} onValueChange={(value) => setWatermarkPosition(value as WatermarkSettings["position"])}>
@@ -773,7 +773,7 @@ export default function SendPage() {
               </div>
 
               <div className="rounded-xl bg-slate-950 text-slate-200 p-3.5 h-56 overflow-y-auto scrollbar-thin font-mono text-[11px] space-y-1.5">
-                <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">{logLogoFailed ? <Send className="h-5 w-5 text-sky-400" /> : <img src="/logo-dark.png" alt="Tsend" className="h-6 w-auto object-contain" onError={() => setLogLogoFailed(true)} />}<span className="text-[10px] text-slate-500">LOG PENGHANTARAN</span></div>
+                <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">{logLogoFailed ? <Send className="h-5 w-5 text-sky-400" /> : <img src="/brand/tsend-logo-dark.svg" alt="Tsend" className="h-6 w-auto object-contain" onError={() => setLogLogoFailed(true)} />}<span className="text-[10px] text-slate-500">LOG PENGHANTARAN</span></div>
                 {logs.length === 0 ? (
                   <p className="text-slate-500">Menunggu respons daripada Telegram...</p>
                 ) : (
