@@ -687,7 +687,7 @@ export default function SendPage() {
             <section className="rounded-xl border border-slate-200 bg-[#F6F8FB] p-3 space-y-2">
               <p className="text-[11px] font-semibold text-slate-600">Pratonton Telegram</p>
               <div className="ml-auto max-w-[92%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800 shadow-sm">
-                {orderedImages.length > 0 && <div className="grid grid-cols-2 gap-1 mb-2">{orderedImages.slice(0, Math.min(albumSize, 4)).map((image) => <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />)}</div>}
+                {orderedImages.length > 0 && <div className="grid grid-cols-2 gap-1 mb-2">{orderedImages.slice(0, albumSize).map((image) => <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />)}</div>}
                 <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
                 <p className="mt-1 text-right text-[9px] text-slate-500">✓✓</p>
               </div>
