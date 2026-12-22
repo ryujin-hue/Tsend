@@ -208,7 +208,7 @@ export default function ZipStudioPage() {
     setHasToken(Boolean(getStoredBotToken()));
     try {
       const saved = JSON.parse(localStorage.getItem(TOPICS_KEY) || "{}") as Record<string, SavedTopic[]>;
-      if (selectedGroupId && saved[selectedGroupId]) setTopics(saved[selectedGroupId]);
+      setTopics(selectedGroupId ? saved[selectedGroupId] || [] : []);
     } catch {
       setTopics([]);
     }
