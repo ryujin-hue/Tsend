@@ -166,6 +166,64 @@ export async function fetchRecentChats(botToken: string): Promise<DetectedChat[]
   return Array.from(map.values());
 }
 
+
+export interface CreatedForumTopic {
+  messageThreadId: number;
+  name: string;
+}
+
+export async function createTelegramForumTopic(
+  botToken: string,
+  chatId: string,
+  name: string
+): Promise<CreatedForumTopic> {
+  const cleanName = name.trim().slice(0, 128);
+  if (!cleanName) throw new Error("Nama Topic diperlukan.");
+  const res = await callTelegram<{ message_thread_id: number }>(botToken, "createForumTopic", {
+    httpMethod: "POST",
+    jsonBody: { chat_id: chatId, name: cleanName },
+  });
+  if (!res.ok || !res.result?.message_thread_id) {
+    throw new Error(res.description || "Gagal mencipta Forum Topic. Pastikan bot admin dan Forum Topics diaktifkan.");
+  }
+  return { messageThreadId: res.result.message_thread_id, name: cleanName };
+}
+
+export async function sendFileToTopic(
+  botToken: string,
+  chatId: string,
+  messageThreadId: number | null,
+  file: File,
+  caption?: string
+): Promise<number> {
+  const sendAsPhoto =
+    /^image\\/(jpeg|png)$/.test(file.type) && file.size <= 10 * 1024 * 1024;
+  const method = sendAsPhoto ? "sendPhoto" : "sendDocument";
+  const formData = new FormData();
+  formData.append("chat_id", chatId);
+  if (messageThreadId !== null) formData.append("message_thread_id", String(messageThreadId));
+  formData.append(sendAsPhoto ? "photo" : "document", file, file.name);
+  const cleanCaption = (caption || "").slice(0, 1024);
+  if (cleanCaption) {
+    formData.append("caption", cleanCaption);
+    formData.append("parse_mode", "HTML");
+  }
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = await callTelegram<{ message_id: number }>(botToken, method, {
+      httpMethod: "POST",
+      formData,
+    });
+    if (res.ok && res.result?.message_id) return res.result.message_id;
+    if (res.error_code === 429 && attempt < 3) {
+      await sleep(getRetryDelay(res, attempt));
+      continue;
+    }
+    throw new Error(res.description || `Telegram gagal menghantar ${file.name}`);
+  }
+  throw new Error(`Telegram gagal menghantar ${file.name} selepas 3 percubaan.`);
+}
+
 export async function sendTestMessage(botToken: string, chatId: string): Promise<void> {
   const res = await callTelegram(botToken, "sendMessage", {
     httpMethod: "POST",
