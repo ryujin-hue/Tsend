@@ -216,7 +216,33 @@ export default function HistoryPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="md:hidden space-y-3 p-3">
+            {filtered.map((job) => {
+              const pct = job.totalSends ? Math.round((job.completedSends / job.totalSends) * 100) : 0;
+              return (
+                <article key={job.id} className="rounded-xl border border-slate-200/80 bg-white p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">{formatDate(new Date(job.createdAt))}</p>
+                      <p className="mt-1 truncate font-mono text-[10px] text-slate-400">{job.id}</p>
+                    </div>
+                    <Badge variant="outline" className={cn("shrink-0 text-[10px] capitalize", badgeTone(job.status))}>{job.status}</Badge>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <span>{job.sendAsAlbum ? "Album (" + job.albumSize + ")" : "Individu"}</span>
+                    <span className="font-medium tabular-nums">{job.completedSends}/{job.totalSends} berjaya</span>
+                  </div>
+                  <Progress value={pct} className="mt-2 h-1.5" />
+                  {job.failedSends > 0 && <p className="mt-2 text-xs font-medium text-rose-600">{job.failedSends} gagal</p>}
+                  <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    {job.failedSends > 0 && <Button size="sm" variant="outline" disabled={retryingId === job.id} onClick={() => handleRetry(job)} className="h-10 rounded-lg text-xs">{retryingId === job.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1 h-3.5 w-3.5" />}Cuba Semula</Button>}
+                    <Button size="sm" variant="ghost" onClick={() => setSelectedJob(job)} className="h-10 rounded-lg text-xs"><Eye className="mr-1 h-3.5 w-3.5" />Butiran</Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-100 text-xs text-slate-500 font-medium">
                 <tr>
