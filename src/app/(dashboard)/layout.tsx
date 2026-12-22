@@ -83,7 +83,7 @@ export default function DashboardLayout({
           onClick={onNavigate}
           className="flex items-center gap-2.5 group focus:outline-none"
         >
-          {brandLogoFailed ? <div className="h-9 w-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm"><Send className="h-4 w-4" /></div> : <img src="/logo.png" alt="Tsend" className="h-8 w-auto object-contain" onError={() => setBrandLogoFailed(true)} />}
+          {brandLogoFailed ? <div className="h-9 w-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm"><Send className="h-4 w-4" /></div> : <img src="/brand/tsend-logo-light.svg" alt="Tsend" className="h-8 w-auto object-contain" onError={() => setBrandLogoFailed(true)} />}
         </Link>
       </div>
 
@@ -141,7 +141,7 @@ export default function DashboardLayout({
                 : "bg-white text-slate-500 border border-slate-200"
             )}
           >
-            {botIconFailed ? <Bot className="h-4 w-4" /> : <img src="/app-icon.png" alt="" className="h-7 w-7 rounded-md object-contain" onError={() => setBotIconFailed(true)} />}
+            {botIconFailed ? <Bot className="h-4 w-4" /> : <img src="/brand/tsend-app-icon.svg" alt="" className="h-7 w-7 rounded-md object-contain" onError={() => setBotIconFailed(true)} />}
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-slate-900 truncate">
