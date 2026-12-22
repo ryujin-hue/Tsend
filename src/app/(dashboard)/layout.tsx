@@ -251,9 +251,27 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-panel-in">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-24 sm:pt-8 md:pb-8 animate-panel-in">
           {children}
         </main>
+        <nav aria-label="Navigasi mudah alih" className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur">
+          <div className="grid grid-cols-4">
+            {[
+              { href: "/", label: "Dashboard", icon: LayoutDashboard },
+              { href: "/upload", label: "Upload", icon: Upload },
+              { href: "/send", label: "Send", icon: Send },
+              { href: "/history", label: "History", icon: History },
+            ].map((item) => {
+              const active = item.href === "/" ? pathname === "/" : pathname?.startsWith(item.href);
+              return (
+                <Link key={item.href} href={item.href} className={cn("flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-sky-700" : "text-slate-500")}>
+                  <item.icon className={cn("h-5 w-5", active ? "text-sky-600" : "text-slate-400")} />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   );

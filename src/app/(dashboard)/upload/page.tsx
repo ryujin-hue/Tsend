@@ -32,6 +32,7 @@ export default function UploadPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [optimizeLarge, setOptimizeLarge] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const enqueueFiles = (incoming: File[]) => {
@@ -41,7 +42,7 @@ export default function UploadPage() {
         toast.error(`Format tidak disokong: ${file.name}`);
         continue;
       }
-      if (file.size > MAX_FILE_SIZE) {
+      if (file.size > MAX_FILE_SIZE && !optimizeLarge) {
         toast.error(`Saiz melebihi 10MB: ${file.name}`);
         continue;
       }
@@ -84,7 +85,8 @@ export default function UploadPage() {
         pending.map((p) => p.file),
         (done, total) => {
           setProgress(Math.round((done / total) * 100));
-        }
+        },
+        optimizeLarge
       );
 
       setFiles((prev) =>
@@ -175,8 +177,12 @@ export default function UploadPage() {
           Seret & lepas gambar di sini, atau klik untuk memilih
         </h2>
         <p className="text-xs text-slate-500 mt-1.5">
-          Menyokong JPEG, PNG, GIF & WEBP · Maksimum 10MB setiap fail
+          Menyokong JPEG, PNG, GIF & WEBP. Fail besar boleh dioptimumkan sebelum disimpan.
         </p>
+        <label className="mt-4 inline-flex items-center gap-2 text-sm text-slate-700" onClick={(event) => event.stopPropagation()}>
+          <input type="checkbox" checked={optimizeLarge} onChange={(event) => setOptimizeLarge(event.target.checked)} className="h-4 w-4 accent-sky-600" />
+          Optimumkan gambar besar (&gt; 10MB) secara automatik
+        </label>
       </div>
 
       {/* Queue */}

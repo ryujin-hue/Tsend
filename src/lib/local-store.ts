@@ -372,21 +372,50 @@ async function createThumbnailAndMeta(file: File): Promise<{
   });
 }
 
+async function optimizeLargeImage(file: File): Promise<File> {
+  if (file.size <= 10 * 1024 * 1024 || !file.type.startsWith("image/")) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error(`Tidak dapat membaca imej ${file.name}.`));
+      element.src = url;
+    });
+    const scale = Math.min(1, 2560 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas tidak tersedia untuk pemampatan imej.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Pemampatan JPEG gagal.")), "image/jpeg", 0.85);
+    });
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg", lastModified: file.lastModified });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function addImageFiles(
   files: File[],
-  onProgress?: (index: number, total: number) => void
+  onProgress?: (index: number, total: number) => void,
+  optimizeLarge = false
 ): Promise<StoredImageRecord[]> {
   const db = await openMediaDb();
   const saved: StoredImageRecord[] = [];
 
   for (let i = 0; i < files.length; i++) {
-    const file = files[i];
+    const originalFile = files[i];
+    const file = optimizeLarge ? await optimizeLargeImage(originalFile) : originalFile;
     const { thumbnailBlob, width, height } = await createThumbnailAndMeta(file);
     const now = new Date().toISOString();
     const record: StoredImageRecord = {
       id: uid("img"),
       fileName: file.name,
-      folderPath: (file as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/").slice(0, -1).join("/") || null,
+      folderPath: (originalFile as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/").slice(0, -1).join("/") || null,
       mimeType: file.type || "image/jpeg",
       fileSize: file.size,
       width,
@@ -597,4 +626,43 @@ export async function getDashboardStats(): Promise<{
     successRate: attempts > 0 ? Math.round((sent / attempts) * 100) : 100,
     recentActivity: allRecords.slice(0, 8),
   };
+}
+
+export interface WorkspaceBackup {
+  version: 1;
+  exportedAt: string;
+  groups: StoredGroup[];
+  forumTopics: Record<string, Array<{ messageThreadId: number; name: string }>>;
+  captionPresets: Array<{ id: string; name: string; caption: string }>;
+  preferences: DefaultPreferences;
+}
+
+export function exportWorkspaceBackup(): WorkspaceBackup {
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    groups: getGroups(),
+    forumTopics: readJson("tsend_forum_topics_v1", {}),
+    captionPresets: readJson("tsend_caption_presets_v1", []),
+    preferences: getPreferences(),
+  };
+}
+
+export function importWorkspaceBackup(value: unknown): void {
+  if (!value || typeof value !== "object") throw new Error("Format sandaran tidak sah.");
+  const data = value as Partial<WorkspaceBackup>;
+  if (data.version !== 1 || !Array.isArray(data.groups) || !data.forumTopics || typeof data.forumTopics !== "object" || !Array.isArray(data.captionPresets) || !data.preferences || typeof data.preferences !== "object") {
+    throw new Error("Struktur sandaran tidak lengkap atau tidak disokong.");
+  }
+  const validGroups = data.groups.every((group) => group && typeof group.id === "string" && typeof group.chatId === "string" && typeof group.title === "string" && typeof group.isActive === "boolean");
+  const validTopics = Object.values(data.forumTopics).every((topics) => Array.isArray(topics) && topics.every((topic) => topic && Number.isInteger(topic.messageThreadId) && typeof topic.name === "string"));
+  const validPresets = data.captionPresets.every((preset) => preset && typeof preset.id === "string" && typeof preset.name === "string" && typeof preset.caption === "string");
+  const prefs = data.preferences as DefaultPreferences;
+  if (!validGroups || !validTopics || !validPresets || typeof prefs.delayMs !== "number" || typeof prefs.sendAsAlbum !== "boolean" || typeof prefs.albumSize !== "number") {
+    throw new Error("Data sandaran mengandungi medan yang tidak sah.");
+  }
+  saveGroups(data.groups);
+  writeJson("tsend_forum_topics_v1", data.forumTopics);
+  writeJson("tsend_caption_presets_v1", data.captionPresets);
+  savePreferences(prefs);
 }

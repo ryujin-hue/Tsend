@@ -37,6 +37,8 @@ import {
   getStorageSummary,
   saveGroups,
   savePreferences,
+  exportWorkspaceBackup,
+  importWorkspaceBackup,
 } from "@/lib/local-store";
 import { verifyBotToken, type BotInfoResponse } from "@/lib/telegram-client";
 
@@ -128,6 +130,34 @@ export default function SettingsPage() {
     toast.success("Telegram ID disimpan secara lokal");
   };
 
+  const handleExportBackup = () => {
+    const backup = exportWorkspaceBackup();
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `tsend-workspace-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success("Sandaran workspace berjaya dieksport.");
+  };
+
+  const handleImportBackup = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      importWorkspaceBackup(parsed);
+      const prefs = getPreferences();
+      setDelayMs(prefs.delayMs);
+      setSendAsAlbum(prefs.sendAsAlbum);
+      setAlbumSize(prefs.albumSize);
+      await refreshSummary();
+      toast.success("Sandaran berjaya dipulihkan. Muat semula halaman untuk menyegarkan semua paparan.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal mengimport sandaran.");
+    }
+  };
+
   const handleSavePrefs = () => {
     savePreferences({ delayMs, sendAsAlbum, albumSize });
     toast.success("Tetapan penghantaran disimpan");
@@ -185,6 +215,20 @@ export default function SettingsPage() {
           Urus Telegram Bot Token anda sendiri, pilihan penghantaran dan storan pelayar.
         </p>
       </div>
+
+      <section className="surface-card p-5 space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Sandaran & Pemulihan Tetapan</h2>
+          <p className="text-xs text-slate-500 mt-1">Eksport group, Forum Topic, templat kapsyen dan tetapan lalai. Bot Token tidak disertakan.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={handleExportBackup} className="rounded-xl bg-sky-600 text-white hover:bg-sky-700">Eksport Sandaran (.json)</Button>
+          <label className="inline-flex cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Import Sandaran (.json)
+            <input type="file" accept="application/json,.json" className="hidden" onChange={(event) => { void handleImportBackup(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+          </label>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-5">
