@@ -12,7 +12,7 @@ import {
   Users,
   History,
   Settings,
-  Menu,
+  MoreHorizontal,
   ShieldCheck,
   Bot,
   Gamepad2,
@@ -25,15 +25,15 @@ import { getStoredBotToken } from "@/lib/client-token";
 import { verifyBotToken } from "@/lib/telegram-client";
 
 const navItems = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard, desc: "Ringkasan dan persediaan" },
-  { name: "Upload", href: "/upload", icon: Upload, desc: "Tambah gambar ke pelayar" },
-  { name: "Gallery", href: "/gallery", icon: ImageIcon, desc: "Urus koleksi media" },
-  { name: "Send", href: "/send", icon: Send, desc: "Hantar ke group Telegram" },
-  { name: "ZIP Studio", href: "/zip-studio", icon: Archive, desc: "Ekstrak ZIP dan hantar ke Topic" },
-  { name: "Arcade", href: "/arcade", icon: Gamepad2, desc: "Permainan mini" },
-  { name: "Groups", href: "/groups", icon: Users, desc: "Urus group sasaran" },
-  { name: "History", href: "/history", icon: History, desc: "Rekod penghantaran" },
-  { name: "Settings", href: "/settings", icon: Settings, desc: "Token bot dan data pelayar" },
+  { name: "Papan Pemuka", href: "/", icon: LayoutDashboard, desc: "Ringkasan dan persediaan" },
+  { name: "Muat Naik", href: "/upload", icon: Upload, desc: "Tambah gambar ke pelayar" },
+  { name: "Galeri", href: "/gallery", icon: ImageIcon, desc: "Urus koleksi media" },
+  { name: "Hantar", href: "/send", icon: Send, desc: "Hantar ke kumpulan Telegram" },
+  { name: "Studio ZIP", href: "/zip-studio", icon: Archive, desc: "Ekstrak ZIP dan hantar ke topik" },
+  { name: "Arked", href: "/arcade", icon: Gamepad2, desc: "Permainan mini" },
+  { name: "Kumpulan", href: "/groups", icon: Users, desc: "Urus kumpulan sasaran" },
+  { name: "Sejarah", href: "/history", icon: History, desc: "Rekod penghantaran" },
+  { name: "Tetapan", href: "/settings", icon: Settings, desc: "Token bot dan data pelayar" },
 ];
 
 export default function DashboardLayout({
@@ -42,7 +42,6 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [botStatus, setBotStatus] = useState<{
     checked: boolean;
     connected: boolean;
@@ -177,7 +176,7 @@ export default function DashboardLayout({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F6F8FB] text-slate-900">
+    <div className="min-h-screen overflow-x-hidden flex bg-[#F4F6F9] text-slate-900">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 fixed inset-y-0 left-0 z-40">
         <SidebarBody />
@@ -188,22 +187,7 @@ export default function DashboardLayout({
         {/* Top Bar */}
         <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="lg:hidden shrink-0"
-                  aria-label="Buka menu"
-                >
-                  <Menu className="h-5 w-5" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="left" className="p-0 w-64 border-r-0">
-                <SheetTitle className="sr-only">Menu navigasi</SheetTitle>
-                <SidebarBody onNavigate={() => setMobileOpen(false)} />
-              </SheetContent>
-            </Sheet>
+            <div className="min-w-0 lg:hidden" aria-hidden="true" />
 
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-slate-900 truncate leading-tight">
@@ -251,16 +235,16 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-24 sm:pt-8 md:pb-8 animate-panel-in">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 lg:pb-8 sm:pt-8 animate-panel-in">
           {children}
         </main>
-        <nav aria-label="Navigasi mudah alih" className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur">
-          <div className="grid grid-cols-4">
+        <nav aria-label="Navigasi mudah alih" className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+          <div className="grid min-h-16 grid-cols-5">
             {[
-              { href: "/", label: "Dashboard", icon: LayoutDashboard },
-              { href: "/upload", label: "Upload", icon: Upload },
-              { href: "/send", label: "Send", icon: Send },
-              { href: "/history", label: "History", icon: History },
+              { href: "/", label: "Utama", icon: LayoutDashboard },
+              { href: "/upload", label: "Muat Naik", icon: Upload },
+              { href: "/send", label: "Hantar", icon: Send },
+              { href: "/history", label: "Sejarah", icon: History },
             ].map((item) => {
               const active = item.href === "/" ? pathname === "/" : pathname?.startsWith(item.href);
               return (
@@ -270,6 +254,28 @@ export default function DashboardLayout({
                 </Link>
               );
             })}
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button type="button" variant="ghost" className="h-full min-h-16 flex flex-col items-center justify-center gap-1 rounded-none text-[11px] font-medium text-slate-500 hover:bg-slate-50 hover:text-sky-700" aria-label="Buka menu Lagi">
+                  <MoreHorizontal className="h-5 w-5" />
+                  Lagi
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="bottom" className="rounded-t-2xl px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+                <SheetTitle className="mb-3 text-left text-base">Lagi</SheetTitle>
+                <nav aria-label="Menu tambahan" className="grid grid-cols-2 gap-2">
+                  {navItems.filter((item) => ["/gallery", "/zip-studio", "/groups", "/settings", "/arcade"].includes(item.href)).map((item) => {
+                    const active = pathname?.startsWith(item.href);
+                    return (
+                      <Link key={item.href} href={item.href} className={cn("flex min-h-12 items-center gap-3 rounded-xl border px-3 text-sm font-medium", active ? "border-sky-200 bg-sky-50 text-sky-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}>
+                        <item.icon className="h-4 w-4 shrink-0" />
+                        <span className="min-w-0 truncate">{item.name}</span>
+                      </Link>
+                    );
+                  })}
+                </nav>
+              </SheetContent>
+            </Sheet>
           </div>
         </nav>
       </div>
