@@ -16,6 +16,7 @@ import {
   Loader2,
   Layers,
   Bot,
+  FolderOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,7 @@ import {
   getPreferences,
   revokeImageItems,
   toImageItem,
+  addImageFiles,
   type ImageItem,
   type SendJobItem,
   type StoredGroup,
@@ -62,6 +64,9 @@ export default function SendPage() {
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [imgSearch, setImgSearch] = useState("");
   const [grpSearch, setGrpSearch] = useState("");
+  const [selectedFolder, setSelectedFolder] = useState("all");
+  const [topicSelections, setTopicSelections] = useState<Record<string, string>>({});
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   // Settings
   const [sendAsAlbum, setSendAsAlbum] = useState(true);
@@ -84,6 +89,13 @@ export default function SendPage() {
     setAlbumSize(prefs.albumSize);
     setDelayMs(prefs.delayMs);
     setHasToken(Boolean(getStoredBotToken()));
+    try {
+      const savedTopics = JSON.parse(localStorage.getItem("tsend_forum_topics_v1") || "{}") as Record<string, Array<{ messageThreadId: number; name: string }>>;
+      const initial: Record<string, string> = {};
+      for (const groupId of Object.keys(savedTopics)) initial[groupId] = "general";
+      setTopicSelections(initial);
+    } catch { setTopicSelections({}); }
+    folderInputRef.current?.setAttribute("webkitdirectory", "");
 
     const load = async () => {
       try {
@@ -107,8 +119,20 @@ export default function SendPage() {
 
   const filteredImages = useMemo(() => {
     const q = imgSearch.trim().toLowerCase();
-    return images.filter((i) => !q || i.fileName.toLowerCase().includes(q));
-  }, [images, imgSearch]);
+    return images.filter((i) => {
+      const matchesSearch = !q || i.fileName.toLowerCase().includes(q);
+      const folder = i.folderPath || "";
+      const matchesFolder = selectedFolder === "all" || folder === selectedFolder || folder.startsWith(selectedFolder + "/");
+      return matchesSearch && matchesFolder;
+    });
+  }, [images, imgSearch, selectedFolder]);
+
+  const folderOptions = useMemo(() => Array.from(new Set(images.map((image) => image.folderPath).filter((path): path is string => Boolean(path)))).sort(), [images]);
+
+  const savedTopics = useMemo(() => {
+    try { return JSON.parse(localStorage.getItem("tsend_forum_topics_v1") || "{}") as Record<string, Array<{ messageThreadId: number; name: string }>>; }
+    catch { return {}; }
+  }, [selectedGroups.join("|"), groups.length]);
 
   const filteredGroups = useMemo(() => {
     const q = grpSearch.trim().toLowerCase();
@@ -161,6 +185,7 @@ export default function SendPage() {
       albumSize,
       delayMs,
       caption: caption.trim() || null,
+      topicByGroup: Object.fromEntries(pickedGroups.map((group) => [group.id, topicSelections[group.id] && topicSelections[group.id] !== "general" ? Number(topicSelections[group.id]) : null])),
     });
 
     cancelRef.current = false;
@@ -231,7 +256,29 @@ export default function SendPage() {
                   {selectedImages.length}/{images.length}
                 </Badge>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input ref={folderInputRef} type="file" multiple className="hidden" onChange={async (event) => {
+                  const files = Array.from(event.target.files || []);
+                  event.target.value = "";
+                  if (!files.length) return;
+                  const supported = files.filter((file) => file.type.startsWith("image/"));
+                  if (!supported.length) { toast.error("Folder ini tiada imej yang disokong."); return; }
+                  try {
+                    await addImageFiles(supported);
+                    const records = await getAllImageRecords();
+                    revokeImageItems(imagesRef.current);
+                    const mapped = records.map(toImageItem);
+                    imagesRef.current = mapped;
+                    setImages(mapped);
+                    setSelectedFolder("all");
+                    toast.success(supported.length + " imej daripada folder berjaya ditambah ke Gallery.");
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Gagal membaca folder.");
+                  }
+                }} />
+                <Button size="sm" variant="outline" className="h-8 rounded-lg text-xs" onClick={() => folderInputRef.current?.click()} disabled={sending}>
+                  <FolderOpen className="h-3.5 w-3.5 mr-1.5" /> Pilih Folder
+                </Button>
                 <div className="relative">
                   <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <Input
@@ -260,6 +307,24 @@ export default function SendPage() {
               </div>
             </div>
 
+            <div className="px-4 pt-3">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-slate-500">Tapis mengikut folder</span>
+                <select value={selectedFolder} onChange={(event) => {
+                  const nextFolder = event.target.value;
+                  setSelectedFolder(nextFolder);
+                  if (nextFolder !== "all") {
+                    setSelectedImages(images.filter((image) => {
+                      const folder = image.folderPath || "";
+                      return folder === nextFolder || folder.startsWith(nextFolder + "/");
+                    }).map((image) => image.id));
+                  }
+                }} className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs">
+                  <option value="all">Semua folder</option>
+                  {folderOptions.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
+                </select>
+              </label>
+            </div>
             <div className="p-4">
               {loading ? (
                 <div className="py-10 flex items-center justify-center text-slate-400 text-sm">
@@ -422,6 +487,26 @@ export default function SendPage() {
                 Sesuaikan mod album, jeda masa dan kapsyen.
               </p>
             </div>
+
+            {selectedGroups.length > 0 && (
+              <div className="space-y-2">
+                <div>
+                  <p className="text-xs font-semibold text-slate-800">Topic Telegram</p>
+                  <p className="text-[11px] text-slate-500">Pilih destinasi Topic bagi setiap group. Topic yang dicipta melalui ZIP Studio muncul di sini.</p>
+                </div>
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {groups.filter((group) => selectedGroups.includes(group.id)).map((group) => (
+                    <label key={group.id} className="block space-y-1 rounded-lg border border-slate-200 p-2.5">
+                      <span className="text-[11px] font-medium text-slate-700 truncate block">{group.title}</span>
+                      <select value={topicSelections[group.id] || "general"} onChange={(event) => setTopicSelections((current) => ({ ...current, [group.id]: event.target.value }))} className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs">
+                        <option value="general">General (default)</option>
+                        {(savedTopics[group.id] || []).map((topic) => <option key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
               <div className="flex items-center gap-2.5">
