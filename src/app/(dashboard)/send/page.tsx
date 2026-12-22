@@ -107,6 +107,7 @@ export default function SendPage() {
   const [captionPresets, setCaptionPresets] = useState<CaptionPreset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [draggedImageId, setDraggedImageId] = useState<string | null>(null);
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
 
   // Execution state
   const [sending, setSending] = useState(false);
@@ -289,8 +290,9 @@ export default function SendPage() {
             Hantar ke Group
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Pilih gambar dan group sasaran, kemudian hantar terus menggunakan bot token anda sendiri.
+            Pilih gambar dan kumpulan sasaran, kemudian hantar terus menggunakan token bot anda sendiri.
           </p>
+          <Button type="button" variant="outline" className="mt-3 h-11 rounded-xl lg:hidden" onClick={() => setMobilePreviewOpen(true)}>Pratonton</Button>
         </div>
       </div>
 
@@ -407,7 +409,7 @@ export default function SendPage() {
                   </Button>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 max-h-72 overflow-y-auto scrollbar-thin pr-1">
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2.5 max-h-72 overflow-y-auto scrollbar-thin pr-1">
                   {filteredImages.map((img) => {
                     const active = selectedImages.includes(img.id);
                     return (
@@ -577,7 +579,7 @@ export default function SendPage() {
         </div>
 
         {/* Right: Send Configuration */}
-        <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
+        <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
           <section className="surface-card p-5 space-y-5">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
@@ -666,7 +668,7 @@ export default function SendPage() {
                 <div><div className="mb-1 flex justify-between text-[11px] text-slate-500"><span>Kelegapan</span><span>{Math.round(watermarkOpacity * 100)}%</span></div><Slider min={10} max={100} step={5} value={[Math.round(watermarkOpacity * 100)]} onValueChange={([value]) => setWatermarkOpacity(value / 100)} /></div>
               </>}
             </section>
-            <section className="rounded-xl border border-slate-200 bg-[#F6F8FB] p-3 space-y-2">
+            <section className="hidden lg:block rounded-xl border border-slate-200 bg-[#F4F6F9] p-3 space-y-2">
               <p className="text-[11px] font-semibold text-slate-600">Pratonton Telegram</p>
               <div className="ml-auto max-w-[92%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800 shadow-sm">
                 {orderedImages.length > 0 && <div className="grid grid-cols-2 gap-1 mb-2">{orderedImages.slice(0, albumSize).map((image) => <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />)}</div>}
@@ -718,6 +720,19 @@ export default function SendPage() {
           <Button onClick={handleStart} disabled={sending || totalHits === 0} className="h-10 shrink-0 rounded-xl bg-sky-600 text-white hover:bg-sky-700"><Send className="mr-2 h-4 w-4" />Hantar Sekarang</Button>
         </div>
       </div>
+
+      <Dialog open={mobilePreviewOpen} onOpenChange={setMobilePreviewOpen}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl lg:hidden">
+          <DialogHeader><DialogTitle>Pratonton Telegram</DialogTitle></DialogHeader>
+          <div className="rounded-xl border border-slate-200 bg-[#F4F6F9] p-3">
+            <div className="ml-auto max-w-[94%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800">
+              {orderedImages.length > 0 && <div className="mb-2 grid grid-cols-2 gap-1">{orderedImages.slice(0, albumSize).map((image) => <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />)}</div>}
+              <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
+              <p className="mt-1 text-right text-[9px] text-slate-500">✓✓</p>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Live Progress Modal */}
       <Dialog open={progressOpen} onOpenChange={(o) => !sending && setProgressOpen(o)}>
