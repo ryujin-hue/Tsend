@@ -15,6 +15,7 @@ import {
   Menu,
   ShieldCheck,
   Bot,
+  Gamepad2,
   ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ const navItems = [
   { name: "Gallery", href: "/gallery", icon: ImageIcon, desc: "Manage media" },
   { name: "Send", href: "/send", icon: Send, desc: "Deliver to groups" },
   { name: "ZIP Studio", href: "/zip-studio", icon: Archive, desc: "Extract ZIP & send to topics" },
+  { name: "Arcade", href: "/arcade", icon: Gamepad2, desc: "Mini games & high scores" },
   { name: "Groups", href: "/groups", icon: Users, desc: "Target chats" },
   { name: "History", href: "/history", icon: History, desc: "Delivery logs" },
   { name: "Settings", href: "/settings", icon: Settings, desc: "Bot token & data" },
