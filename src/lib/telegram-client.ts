@@ -31,8 +31,9 @@ interface TelegramApiResult<T> {
 }
 
 function isRetryableTelegramError(error: TelegramApiResult<unknown>): boolean {
-  return error.error_code === 429 ||
-    (typeof error.error_code === "number" && error.error_code >= 500);
+  // Retry only explicit rate-limit responses. A server/network failure can
+  // happen after Telegram accepted a send, so retrying could duplicate it.
+  return error.error_code === 429;
 }
 
 function getRetryDelay(error: TelegramApiResult<unknown>, attempt: number): number {
