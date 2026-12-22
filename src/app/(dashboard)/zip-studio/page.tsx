@@ -396,11 +396,11 @@ export default function ZipStudioPage() {
           <Upload className="h-4 w-4 text-sky-600" />
           <h2 className="text-sm font-semibold text-slate-900">1. Pilih arkib ZIP</h2>
         </div>
-        <input
+        <Input
           ref={fileInputRef}
           type="file"
           accept=".zip,application/zip"
-          className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-sky-700 hover:file:bg-sky-100"
+          className="h-11 w-full cursor-pointer rounded-xl text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-sky-700 hover:file:bg-sky-100"
           disabled={busy}
           onChange={(event) => setArchive(event.target.files?.[0] || null)}
         />
