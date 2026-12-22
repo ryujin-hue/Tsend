@@ -16,6 +16,7 @@ import {
   Zap
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getWorkspaceHeaders } from "@/lib/client-token";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -39,8 +40,8 @@ export default function DashboardLayout({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    // Auto-init user on first mount
-    fetch("/api/init");
+    // Auto-init isolated anonymous workspace for this browser
+    fetch("/api/init", { headers: getWorkspaceHeaders() });
   }, []);
 
   const Sidebar = () => (

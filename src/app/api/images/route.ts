@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 import { Prisma } from "@prisma/client";
 
 export async function GET(req: Request) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || "all";
@@ -14,7 +17,7 @@ export async function GET(req: Request) {
     const skip = (page - 1) * take;
 
     const where: Prisma.ImageWhereInput = {
-      userId: APP_USER_ID,
+      userId: user.id,
       fileName: { contains: search, mode: "insensitive" },
     };
 
@@ -39,7 +42,7 @@ export async function GET(req: Request) {
     ]);
 
     return NextResponse.json({ images, total, page, take });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error fetching images" }, { status: 500 });
   }
 }

@@ -1,32 +1,38 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const groups = await prisma.group.findMany({
-      where: { userId: APP_USER_ID },
+      where: { userId: user.id },
       orderBy: { createdAt: "desc" },
     });
     return NextResponse.json(groups);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error fetching groups" }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const { title, chatId, type } = await req.json();
     const group = await prisma.group.create({
       data: {
-        userId: APP_USER_ID,
+        userId: user.id,
         title,
         chatId: chatId.toString(),
         type: type || "group",
       },
     });
     return NextResponse.json(group);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error creating group" }, { status: 500 });
   }
 }

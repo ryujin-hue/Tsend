@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { getStoredBotToken, getTelegramHeaders } from "@/lib/client-token";
+import { getStoredBotToken, getTelegramHeaders, getWorkspaceHeaders } from "@/lib/client-token";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -62,9 +62,10 @@ export default function SendPage() {
     useEffect(() => {
         async function fetchData() {
             try {
+                const headers = getWorkspaceHeaders();
                 const [imgRes, grpRes] = await Promise.all([
-                    fetch('/api/images?take=100'),
-                    fetch('/api/groups')
+                    fetch('/api/images?take=100', { headers }),
+                    fetch('/api/groups', { headers })
                 ]);
                 const imgData = await imgRes.json();
                 const grpData = await grpRes.json();
@@ -84,7 +85,7 @@ export default function SendPage() {
         if (sending && activeJob?.id) {
             interval = setInterval(async () => {
                 try {
-                    const res = await fetch(`/api/send/status/${activeJob.id}`);
+                    const res = await fetch(`/api/send/status/${activeJob.id}`, { headers: getWorkspaceHeaders() });
                     const data = await res.json();
                     setActiveJob(data);
 
@@ -151,7 +152,7 @@ export default function SendPage() {
     const cancelJob = async () => {
         if (!activeJob?.id) return;
         try {
-            await fetch(`/api/send/cancel/${activeJob.id}`, { method: 'POST' });
+            await fetch(`/api/send/cancel/${activeJob.id}`, { method: 'POST', headers: getWorkspaceHeaders() });
             toast.info("Cancellation requested");
         } catch (err) {
             toast.error("Cancel failed");

@@ -1,19 +1,21 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 import fs from "fs/promises";
 import path from "path";
 
 export async function DELETE(req: Request, props: { params: Promise<{ id: string }> }) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const params = await props.params;
     const image = await prisma.image.findUnique({
-      where: { id: parseInt(params.id), userId: APP_USER_ID },
+      where: { id: parseInt(params.id), userId: user.id },
     });
 
     if (!image) return NextResponse.json({ message: "Image not found" }, { status: 404 });
 
-    // Delete files
     const fullPath = path.join(process.cwd(), "public", image.filePath);
     const fullThumbPath = image.thumbnailPath ? path.join(process.cwd(), "public", image.thumbnailPath) : null;
 
@@ -25,24 +27,27 @@ export async function DELETE(req: Request, props: { params: Promise<{ id: string
     });
 
     return NextResponse.json({ message: "Image deleted" });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error deleting image" }, { status: 500 });
   }
 }
 
 export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const params = await props.params;
     const { caption } = await req.json();
     const id = parseInt(params.id);
 
     const image = await prisma.image.update({
-      where: { id, userId: APP_USER_ID },
+      where: { id, userId: user.id },
       data: { caption },
     });
 
     return NextResponse.json(image);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error updating caption" }, { status: 500 });
   }
 }

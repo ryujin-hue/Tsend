@@ -18,6 +18,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn, formatDate, timeAgo } from "@/lib/utils";
+import { getWorkspaceHeaders } from "@/lib/client-token";
 
 
 export default function DashboardPage() {
@@ -33,9 +34,10 @@ export default function DashboardPage() {
   useEffect(() => {
     async function fetchData() {
       try {
+        const headers = getWorkspaceHeaders();
         const [statsRes, activityRes] = await Promise.all([
-          fetch("/api/stats"),
-          fetch("/api/activity/recent")
+          fetch("/api/stats", { headers }),
+          fetch("/api/activity/recent", { headers })
         ]);
         if (statsRes.ok) setStats(await statsRes.json());
         if (activityRes.ok) setRecentActivity(await activityRes.json());

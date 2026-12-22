@@ -32,6 +32,7 @@ import {
   getStoredBotToken,
   getStoredTelegramId,
   getTelegramHeaders,
+  getWorkspaceHeaders,
   setStoredBotToken,
   setStoredTelegramId,
 } from "@/lib/client-token";
@@ -107,7 +108,7 @@ export default function SettingsPage() {
     const clearImages = async () => {
         if (!confirm("Delete ALL uploaded images?")) return;
         try {
-            await fetch('/api/settings/images', { method: 'DELETE' });
+            await fetch('/api/settings/images', { method: 'DELETE', headers: getWorkspaceHeaders() });
             toast.success("All images cleared");
         } catch (err) {
             toast.error("Action failed");
@@ -117,7 +118,7 @@ export default function SettingsPage() {
     const clearHistory = async () => {
         if (!confirm("Delete ALL campaign history?")) return;
         try {
-            await fetch('/api/settings/history', { method: 'DELETE' });
+            await fetch('/api/settings/history', { method: 'DELETE', headers: getWorkspaceHeaders() });
             toast.success("All history cleared");
         } catch (err) {
             toast.error("Action failed");

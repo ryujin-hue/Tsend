@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const totalSent = await prisma.sendRecord.count({
-      where: { job: { userId: APP_USER_ID }, status: "sent" },
+      where: { job: { userId: user.id }, status: "sent" },
     });
 
     const sentToday = await prisma.sendRecord.count({
       where: {
-        job: { userId: APP_USER_ID },
+        job: { userId: user.id },
         status: "sent",
         sentAt: {
           gte: new Date(new Date().setHours(0, 0, 0, 0)),
@@ -19,7 +22,7 @@ export async function GET() {
     });
 
     const totalRecords = await prisma.sendRecord.count({
-      where: { job: { userId: APP_USER_ID } },
+      where: { job: { userId: user.id } },
     });
 
     const successRate = totalRecords > 0 ? (totalSent / totalRecords) * 100 : 100;
@@ -29,7 +32,7 @@ export async function GET() {
       sentToday,
       successRate: Math.round(successRate),
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error fetching history stats" }, { status: 500 });
   }
 }

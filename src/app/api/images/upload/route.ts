@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID, THUMBNAIL_SIZE } from "@/lib/config";
+import { THUMBNAIL_SIZE } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 import path from "path";
 import fs from "fs/promises";
 import { v4 as uuidv4 } from "uuid";
@@ -8,6 +9,9 @@ import sharp from "sharp";
 
 export async function POST(req: Request) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const formData = await req.formData();
     const files = formData.getAll("files") as File[];
 
@@ -15,7 +19,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "No files uploaded" }, { status: 400 });
     }
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads", APP_USER_ID.toString());
+    const uploadDir = path.join(process.cwd(), "public", "uploads", user.id.toString());
     await fs.mkdir(uploadDir, { recursive: true });
 
     const results = [];
@@ -26,17 +30,15 @@ export async function POST(req: Request) {
 
       const ext = path.extname(file.name);
       const fileName = `${uuidv4()}${ext}`;
-      const filePath = `/uploads/${APP_USER_ID}/${fileName}`;
+      const filePath = `/uploads/${user.id}/${fileName}`;
       const thumbFileName = `thumb-${fileName}`;
-      const thumbPath = `/uploads/${APP_USER_ID}/${thumbFileName}`;
+      const thumbPath = `/uploads/${user.id}/${thumbFileName}`;
 
       const fullFilePath = path.join(process.cwd(), "public", filePath);
       const fullThumbPath = path.join(process.cwd(), "public", thumbPath);
 
-      // Save original
       await fs.writeFile(fullFilePath, buffer);
 
-      // Generate thumbnail
       let width = null, height = null;
       try {
         const metadata = await sharp(buffer).metadata();
@@ -53,7 +55,7 @@ export async function POST(req: Request) {
 
       const image = await prisma.image.create({
         data: {
-          userId: APP_USER_ID,
+          userId: user.id,
           fileName: file.name,
           filePath,
           thumbnailPath: thumbPath,

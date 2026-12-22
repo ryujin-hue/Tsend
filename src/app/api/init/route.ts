@@ -1,24 +1,17 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    let user = await prisma.user.findUnique({
-      where: { id: APP_USER_ID },
-    });
-
+    const user = await getOrCreateWorkspaceUser(req);
     if (!user) {
-      user = await prisma.user.create({
-        data: {
-          id: APP_USER_ID,
-          email: "admin@localhost.com",
-          name: "Admin",
-        },
-      });
+      return NextResponse.json({ success: false, message: "Missing workspace ID" }, { status: 400 });
     }
 
-    return NextResponse.json({ success: true, user: { id: user.id, name: user.name, email: user.email } });
+    return NextResponse.json({
+      success: true,
+      user: { id: user.id, name: user.name, workspaceId: user.workspaceId },
+    });
   } catch (error) {
     console.error("Init error:", error);
     return NextResponse.json({ success: false, message: "Init failed" }, { status: 500 });

@@ -26,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
-import { getTelegramHeaders } from "@/lib/client-token";
+import { getTelegramHeaders, getWorkspaceHeaders } from "@/lib/client-token";
 import {
   Dialog,
   DialogContent,
@@ -70,9 +70,10 @@ export default function HistoryPage() {
     const fetchHistory = async () => {
         setLoading(true);
         try {
+            const headers = getWorkspaceHeaders();
             const [jobsRes, statsRes] = await Promise.all([
-                fetch('/api/history'),
-                fetch('/api/history/stats')
+                fetch('/api/history', { headers }),
+                fetch('/api/history/stats', { headers })
             ]);
             const jobsData = await jobsRes.json();
             const statsData = await statsRes.json();
@@ -91,7 +92,7 @@ export default function HistoryPage() {
 
     const viewDetails = async (id: number) => {
         try {
-            const res = await fetch(`/api/history/${id}`);
+            const res = await fetch(`/api/history/${id}`, { headers: getWorkspaceHeaders() });
             const data = await res.json();
             setSelectedJob(data);
             setIsDetailModalOpen(true);
@@ -118,9 +119,23 @@ export default function HistoryPage() {
         }
     };
 
-    const exportCSV = () => {
-        window.open('/api/history/export', '_blank');
-        toast.success("Exporting history...");
+    const exportCSV = async () => {
+        try {
+            const res = await fetch('/api/history/export', { headers: getWorkspaceHeaders() });
+            if (!res.ok) throw new Error('Export failed');
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'history.csv';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            toast.success("History exported!");
+        } catch {
+            toast.error("Export failed");
+        }
     };
 
     const filteredJobs = useMemo(() => {

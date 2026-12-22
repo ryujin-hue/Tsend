@@ -1,7 +1,8 @@
 {
-  "name": "telegram-bulk-sender",
+  "name": "tsend",
   "version": "1.0.0",
-  "description": "Bulk send images to Telegram groups and channels",
+  "author": "ryujin-hue",
+  "description": "Bulk send images to Telegram groups and channels (no authentication, isolated per-browser workspace and bot token)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 
 export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const params = await props.params;
     const group = await prisma.group.findUnique({
-      where: { id: parseInt(params.id), userId: APP_USER_ID },
+      where: { id: parseInt(params.id), userId: user.id },
     });
 
     if (!group) return NextResponse.json({ message: "Group not found" }, { status: 404 });
@@ -17,7 +20,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     });
 
     return NextResponse.json(updated);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error toggling group" }, { status: 500 });
   }
 }

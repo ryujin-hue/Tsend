@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn, formatFileSize } from "@/lib/utils";
+import { getWorkspaceHeaders } from "@/lib/client-token";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -66,6 +67,7 @@ export default function UploadPage() {
 
             const res = await fetch('/api/images/upload', {
                 method: 'POST',
+                headers: getWorkspaceHeaders(),
                 body: formData
             });
 

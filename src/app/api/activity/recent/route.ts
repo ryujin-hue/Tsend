@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const recentRecords = await prisma.sendRecord.findMany({
-      where: { job: { userId: APP_USER_ID } },
+      where: { job: { userId: user.id } },
       include: {
         image: true,
         group: true,
@@ -15,7 +18,7 @@ export async function GET() {
     });
 
     return NextResponse.json(recentRecords);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error fetching recent activity" }, { status: 500 });
   }
 }

@@ -28,6 +28,7 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { cn, formatFileSize, formatDate } from "@/lib/utils";
+import { getWorkspaceHeaders } from "@/lib/client-token";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -54,7 +55,7 @@ export default function GalleryPage() {
         try {
             const res = await fetch(`/api/images/${img.id}`, {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getWorkspaceHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ caption: captionText })
             });
             if (res.ok) {
@@ -81,7 +82,7 @@ export default function GalleryPage() {
                 page: pageNum.toString(),
                 take: "24"
             });
-            const res = await fetch(`/api/images?${query}`);
+            const res = await fetch(`/api/images?${query}`, { headers: getWorkspaceHeaders() });
             const data = await res.json();
 
             if (isNew) {
@@ -126,7 +127,7 @@ export default function GalleryPage() {
     const deleteImage = async (id: number) => {
         if (!confirm("Are you sure you want to delete this image?")) return;
         try {
-            const res = await fetch(`/api/images/${id}`, { method: 'DELETE' });
+            const res = await fetch(`/api/images/${id}`, { method: 'DELETE', headers: getWorkspaceHeaders() });
             if (res.ok) {
                 toast.success("Image deleted");
                 setImages(prev => prev.filter(img => img.id !== id));
@@ -141,7 +142,7 @@ export default function GalleryPage() {
         try {
             const res = await fetch('/api/images/bulk-delete', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getWorkspaceHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ ids: selectedIds })
             });
             if (res.ok) {

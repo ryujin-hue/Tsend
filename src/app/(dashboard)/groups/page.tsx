@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { getTelegramHeaders } from "@/lib/client-token";
+import { getTelegramHeaders, getWorkspaceHeaders } from "@/lib/client-token";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -61,7 +61,7 @@ export default function GroupsPage() {
     const fetchGroups = async () => {
         setLoading(true);
         try {
-            const res = await fetch('/api/groups');
+            const res = await fetch('/api/groups', { headers: getWorkspaceHeaders() });
             const data = await res.json();
             setGroups(data);
         } catch (err) {
@@ -100,7 +100,7 @@ export default function GroupsPage() {
         try {
             const res = await fetch('/api/groups', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getWorkspaceHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ title: t, chatId: cid, type: ty })
             });
             if (res.ok) {
@@ -118,7 +118,7 @@ export default function GroupsPage() {
 
     const toggleGroup = async (id: number) => {
         try {
-            await fetch(`/api/groups/${id}/toggle`, { method: 'PATCH' });
+            await fetch(`/api/groups/${id}/toggle`, { method: 'PATCH', headers: getWorkspaceHeaders() });
             fetchGroups();
         } catch (err) {
             toast.error("Toggle failed");
@@ -128,7 +128,7 @@ export default function GroupsPage() {
     const deleteGroup = async (id: number) => {
         if (!confirm("Are you sure?")) return;
         try {
-            await fetch(`/api/groups/${id}`, { method: 'DELETE' });
+            await fetch(`/api/groups/${id}`, { method: 'DELETE', headers: getWorkspaceHeaders() });
             toast.success("Group deleted");
             fetchGroups();
         } catch (err) {

@@ -6,8 +6,8 @@ import { Toaster } from "sonner";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "TelegramBulkSender",
-  description: "Bulk send images to Telegram groups",
+  title: "Tsend",
+  description: "Bulk send images to Telegram groups with your own bot token",
 };
 
 export default function RootLayout({

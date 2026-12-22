@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { after } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
 import { processSendJob } from "@/lib/telegram-sender";
 import { getBotTokenFromRequest } from "@/lib/telegram-token";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 
 export async function POST(req: Request) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const botToken = getBotTokenFromRequest(req);
     if (!botToken) {
       return NextResponse.json(
@@ -21,11 +24,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Images and Groups are required" }, { status: 400 });
     }
 
-    const totalSends = imageIds.length * groupIds.length;
+    const [validImages, validGroups] = await Promise.all([
+      prisma.image.findMany({ where: { id: { in: imageIds }, userId: user.id }, select: { id: true } }),
+      prisma.group.findMany({ where: { id: { in: groupIds }, userId: user.id }, select: { id: true } }),
+    ]);
+
+    if (!validImages.length || !validGroups.length) {
+      return NextResponse.json({ message: "No matching images or groups found in your workspace" }, { status: 400 });
+    }
+
+    const totalSends = validImages.length * validGroups.length;
 
     const job = await prisma.sendJob.create({
       data: {
-        userId: APP_USER_ID,
+        userId: user.id,
         totalSends,
         sendAsAlbum: !!sendAsAlbum,
         albumSize: albumSize || 10,
@@ -36,12 +48,12 @@ export async function POST(req: Request) {
     });
 
     const records = [];
-    for (const imageId of imageIds) {
-      for (const groupId of groupIds) {
+    for (const image of validImages) {
+      for (const group of validGroups) {
         records.push({
           jobId: job.id,
-          imageId,
-          groupId,
+          imageId: image.id,
+          groupId: group.id,
           status: "pending",
         });
       }

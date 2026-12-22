@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 
 export async function POST(req: Request, props: { params: Promise<{ jobId: string }> }) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const params = await props.params;
     const job = await prisma.sendJob.findUnique({
-      where: { id: parseInt(params.jobId), userId: APP_USER_ID },
+      where: { id: parseInt(params.jobId), userId: user.id },
     });
 
     if (!job) return NextResponse.json({ message: "Job not found" }, { status: 404 });
@@ -20,7 +23,7 @@ export async function POST(req: Request, props: { params: Promise<{ jobId: strin
     });
 
     return NextResponse.json({ message: "Job cancellation requested" });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error cancelling job" }, { status: 500 });
   }
 }

@@ -1,7 +1,26 @@
 const BOT_TOKEN_STORAGE_KEY = "tsend_bot_token";
 const TELEGRAM_ID_STORAGE_KEY = "tsend_telegram_id";
+const WORKSPACE_ID_STORAGE_KEY = "tsend_workspace_id";
 
 export const BOT_TOKEN_HEADER = "x-telegram-bot-token";
+export const WORKSPACE_HEADER = "x-workspace-id";
+
+function generateWorkspaceId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `ws-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export function getOrCreateWorkspaceId(): string {
+  if (typeof window === "undefined") return "";
+  let id = window.localStorage.getItem(WORKSPACE_ID_STORAGE_KEY)?.trim() ?? "";
+  if (!id) {
+    id = generateWorkspaceId();
+    window.localStorage.setItem(WORKSPACE_ID_STORAGE_KEY, id);
+  }
+  return id;
+}
 
 export function getStoredBotToken(): string {
   if (typeof window === "undefined") return "";
@@ -38,11 +57,21 @@ export function setStoredTelegramId(telegramId: string): void {
   }
 }
 
-export function getTelegramHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  const token = getStoredBotToken();
-  if (!token) return { ...extra };
+export function getWorkspaceHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const workspaceId = getOrCreateWorkspaceId();
+  if (!workspaceId) return { ...extra };
   return {
     ...extra,
+    [WORKSPACE_HEADER]: workspaceId,
+  };
+}
+
+export function getTelegramHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers = getWorkspaceHeaders(extra);
+  const token = getStoredBotToken();
+  if (!token) return headers;
+  return {
+    ...headers,
     [BOT_TOKEN_HEADER]: token,
   };
 }

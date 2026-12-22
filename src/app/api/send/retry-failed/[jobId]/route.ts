@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { after } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
 import { processSendJob } from "@/lib/telegram-sender";
 import { getBotTokenFromRequest } from "@/lib/telegram-token";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 
 export async function POST(req: Request, props: { params: Promise<{ jobId: string }> }) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const botToken = getBotTokenFromRequest(req);
     if (!botToken) {
       return NextResponse.json(
@@ -19,13 +22,12 @@ export async function POST(req: Request, props: { params: Promise<{ jobId: strin
     const jobId = parseInt(params.jobId);
 
     const job = await prisma.sendJob.findUnique({
-      where: { id: jobId, userId: APP_USER_ID },
+      where: { id: jobId, userId: user.id },
       include: { records: true },
     });
 
     if (!job) return NextResponse.json({ message: "Job not found" }, { status: 404 });
 
-    // Reset failed records
     await prisma.sendRecord.updateMany({
       where: { jobId, status: "failed" },
       data: { status: "pending", errorMessage: null },

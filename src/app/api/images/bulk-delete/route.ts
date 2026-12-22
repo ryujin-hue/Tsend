@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
+import { getOrCreateWorkspaceUser } from "@/lib/workspace";
 import fs from "fs/promises";
 import path from "path";
 
 export async function POST(req: Request) {
   try {
+    const user = await getOrCreateWorkspaceUser(req);
+    if (!user) return NextResponse.json({ message: "Missing workspace ID" }, { status: 400 });
+
     const { ids } = await req.json();
     if (!ids || !Array.isArray(ids)) return NextResponse.json({ message: "Invalid IDs" }, { status: 400 });
 
     const images = await prisma.image.findMany({
-      where: { id: { in: ids }, userId: APP_USER_ID },
+      where: { id: { in: ids }, userId: user.id },
     });
 
     for (const image of images) {
@@ -25,7 +28,7 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json({ message: "Images deleted" });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error deleting images" }, { status: 500 });
   }
 }
