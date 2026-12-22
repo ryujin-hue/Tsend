@@ -122,7 +122,6 @@ export default function GalleryPage() {
 
   const handleDeleteAll = async () => {
     if (!items.length || deleting) return;
-    if (!confirm(`Padam SEMUA ${items.length} gambar daripada gallery tempatan? Rekod penghantaran dan mesej Telegram tidak akan dipadam.`)) return;
     await handleDelete(items.map((item) => item.id));
   };
 
