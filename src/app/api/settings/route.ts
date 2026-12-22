@@ -4,14 +4,13 @@ import { APP_USER_ID } from "@/lib/config";
 
 export async function PUT(request: Request) {
   try {
-    const { name, email, botToken } = await request.json();
+    const { name, email } = await request.json();
 
     const updatedUser = await prisma.user.update({
       where: { id: APP_USER_ID },
       data: {
         name,
         email,
-        botToken
       }
     });
 

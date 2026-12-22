@@ -1,18 +1,23 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
 import TelegramBot from "node-telegram-bot-api";
+import { getBotTokenFromRequest } from "@/lib/telegram-token";
 
 export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
   try {
     const params = await props.params;
-    const user = await prisma.user.findUnique({ where: { id: APP_USER_ID } });
+    const botToken = getBotTokenFromRequest(req);
     const group = await prisma.group.findUnique({ where: { id: parseInt(params.id) } });
 
-    if (!user?.botToken) return NextResponse.json({ message: "Bot token not configured" }, { status: 400 });
+    if (!botToken) {
+      return NextResponse.json(
+        { message: "Please enter your own Telegram Bot Token in Settings first." },
+        { status: 400 }
+      );
+    }
     if (!group) return NextResponse.json({ message: "Group not found" }, { status: 404 });
 
-    const bot = new TelegramBot(user.botToken);
+    const bot = new TelegramBot(botToken);
     try {
       await bot.sendMessage(group.chatId, "🔄 Connection Test: TelegramBulkSender is active!");
       await prisma.group.update({
@@ -27,7 +32,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
       });
       return NextResponse.json({ success: false, message: err.message }, { status: 400 });
     }
-  } catch (error) {
+  } catch {
     return NextResponse.json({ message: "Error testing connection" }, { status: 500 });
   }
 }

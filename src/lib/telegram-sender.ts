@@ -8,7 +8,7 @@ type RecordWithRelations = Prisma.SendRecordGetPayload<{
   include: { image: true; group: true }
 }>;
 
-export async function processSendJob(jobId: number) {
+export async function processSendJob(jobId: number, botToken: string) {
   const job = await prisma.sendJob.findUnique({
     where: { id: jobId },
     include: {
@@ -18,11 +18,10 @@ export async function processSendJob(jobId: number) {
           group: true,
         },
       },
-      user: true,
     },
   });
 
-  if (!job || !job.user.botToken) {
+  if (!job || !botToken) {
     console.error(`Job ${jobId} not found or bot token missing`);
     return;
   }
@@ -32,7 +31,7 @@ export async function processSendJob(jobId: number) {
     data: { status: "processing", startedAt: new Date() },
   });
 
-  const bot = new TelegramBot(job.user.botToken, { polling: false });
+  const bot = new TelegramBot(botToken, { polling: false });
 
   try {
     const records = job.records;

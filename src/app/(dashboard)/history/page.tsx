@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
+import { getTelegramHeaders } from "@/lib/client-token";
 import {
   Dialog,
   DialogContent,
@@ -101,10 +102,16 @@ export default function HistoryPage() {
 
     const retryFailed = async (id: number) => {
         try {
-            const res = await fetch(`/api/send/retry-failed/${id}`, { method: 'POST' });
+            const res = await fetch(`/api/send/retry-failed/${id}`, {
+                method: 'POST',
+                headers: getTelegramHeaders(),
+            });
             if (res.ok) {
                 toast.success("Retry started!");
                 fetchHistory();
+            } else {
+                const data = await res.json().catch(() => ({}));
+                toast.error(data.message || "Retry failed");
             }
         } catch (err) {
             toast.error("Retry failed");

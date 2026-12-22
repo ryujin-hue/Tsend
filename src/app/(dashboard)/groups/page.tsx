@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { getTelegramHeaders } from "@/lib/client-token";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -73,7 +74,9 @@ export default function GroupsPage() {
     const fetchRecentChats = async () => {
         setLoadingChats(true);
         try {
-            const res = await fetch('/api/groups/recent-chats');
+            const res = await fetch('/api/groups/recent-chats', {
+                headers: getTelegramHeaders(),
+            });
             const data = await res.json();
             if (res.ok) {
                 setRecentChats(data.chats);
@@ -135,7 +138,10 @@ export default function GroupsPage() {
 
     const testConnection = async (id: number) => {
         toast.promise(
-            fetch(`/api/groups/${id}/test`, { method: 'POST' }).then(async r => {
+            fetch(`/api/groups/${id}/test`, {
+                method: 'POST',
+                headers: getTelegramHeaders(),
+            }).then(async r => {
                 if (!r.ok) throw new Error((await r.json()).message);
                 return r.json();
             }),

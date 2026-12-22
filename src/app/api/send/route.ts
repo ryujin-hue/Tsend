@@ -3,9 +3,18 @@ import { after } from "next/server";
 import prisma from "@/lib/prisma";
 import { APP_USER_ID } from "@/lib/config";
 import { processSendJob } from "@/lib/telegram-sender";
+import { getBotTokenFromRequest } from "@/lib/telegram-token";
 
 export async function POST(req: Request) {
   try {
+    const botToken = getBotTokenFromRequest(req);
+    if (!botToken) {
+      return NextResponse.json(
+        { message: "Please enter your own Telegram Bot Token in Settings first." },
+        { status: 400 }
+      );
+    }
+
     const { imageIds, groupIds, sendAsAlbum, albumSize, delayMs, caption } = await req.json();
 
     if (!imageIds?.length || !groupIds?.length) {
@@ -40,9 +49,9 @@ export async function POST(req: Request) {
 
     await prisma.sendRecord.createMany({ data: records });
 
-    // Trigger background process using Next.js 15 'after' for reliability in serverless
+    // Trigger background process using Next.js 15 'after' with the caller's own token (in memory only)
     after(() => {
-      processSendJob(job.id);
+      processSendJob(job.id, botToken);
     });
 
     return NextResponse.json(job);

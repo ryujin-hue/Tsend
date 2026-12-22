@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { getStoredBotToken, getTelegramHeaders } from "@/lib/client-token";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -115,6 +116,7 @@ export default function SendPage() {
 
     const handleStart = async () => {
         if (!selectedImages.length || !selectedGroups.length) return toast.error("Select images and groups");
+        if (!getStoredBotToken()) return toast.error("Please enter your own Telegram Bot Token in Settings first.");
 
         setSending(true);
         setShowOverlay(true);
@@ -122,7 +124,7 @@ export default function SendPage() {
         try {
             const res = await fetch('/api/send', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getTelegramHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
                     imageIds: selectedImages,
                     groupIds: selectedGroups,

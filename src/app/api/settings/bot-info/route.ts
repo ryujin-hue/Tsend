@@ -1,19 +1,16 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
 import TelegramBot from "node-telegram-bot-api";
+import { getBotTokenFromRequest } from "@/lib/telegram-token";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: APP_USER_ID },
-    });
+    const botToken = getBotTokenFromRequest(req);
 
-    if (!user?.botToken) {
+    if (!botToken) {
       return NextResponse.json({ connected: false });
     }
 
-    const bot = new TelegramBot(user.botToken);
+    const bot = new TelegramBot(botToken);
     try {
       const me = await bot.getMe();
       return NextResponse.json({
@@ -21,10 +18,10 @@ export async function GET() {
         username: me.username,
         firstName: me.first_name,
       });
-    } catch (err) {
+    } catch {
       return NextResponse.json({ connected: false, error: "Invalid token" });
     }
-  } catch (error) {
+  } catch {
     return NextResponse.json({ connected: false }, { status: 500 });
   }
 }

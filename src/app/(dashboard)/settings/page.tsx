@@ -27,6 +27,14 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import {
+  clearStoredBotToken,
+  getStoredBotToken,
+  getStoredTelegramId,
+  getTelegramHeaders,
+  setStoredBotToken,
+  setStoredTelegramId,
+} from "@/lib/client-token";
 
 
 export default function SettingsPage() {
@@ -40,9 +48,15 @@ export default function SettingsPage() {
     const [defaultAlbumMode, setDefaultAlbumMode] = useState(true);
 
     const fetchBotInfo = async () => {
+        if (!getStoredBotToken()) {
+            setBotInfo({ connected: false });
+            return;
+        }
         setLoadingBot(true);
         try {
-            const res = await fetch('/api/settings/bot-info');
+            const res = await fetch('/api/settings/bot-info', {
+                headers: getTelegramHeaders(),
+            });
             const data = await res.json();
             setBotInfo(data);
         } catch (err) {
@@ -53,6 +67,7 @@ export default function SettingsPage() {
     };
 
     useEffect(() => {
+        setTelegramId(getStoredTelegramId());
         fetchBotInfo();
         const savedDelay = localStorage.getItem('bs_default_delay');
         const savedAlbum = localStorage.getItem('bs_default_album');
@@ -61,36 +76,26 @@ export default function SettingsPage() {
     }, []);
 
     const saveToken = async () => {
-        try {
-            const res = await fetch('/api/settings/bot-token', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ botToken })
-            });
-            if (res.ok) {
-                toast.success("Token saved!");
-                fetchBotInfo();
-                setBotToken("");
-            }
-        } catch (err) {
-            toast.error("Save failed");
+        if (!botToken.trim()) {
+            toast.error("Please enter your Telegram Bot Token");
+            return;
         }
+        setStoredBotToken(botToken);
+        setBotToken("");
+        toast.success("Your bot token is saved locally in this browser!");
+        await fetchBotInfo();
+    };
+
+    const clearToken = () => {
+        clearStoredBotToken();
+        setBotToken("");
+        setBotInfo({ connected: false });
+        toast.success("Bot token removed from this browser");
     };
 
     const saveId = async () => {
-        try {
-            const res = await fetch('/api/settings/telegram-id', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ telegramId })
-            });
-            if (res.ok) {
-                toast.success("Telegram ID saved!");
-                setTelegramId("");
-            }
-        } catch (err) {
-            toast.error("Save failed");
-        }
+        setStoredTelegramId(telegramId);
+        toast.success("Telegram ID saved locally in this browser!");
     };
 
     const saveDefaults = () => {
@@ -140,18 +145,20 @@ export default function SettingsPage() {
                                     <RefreshCw className={cn("h-5 w-5 text-slate-300", loadingBot && "animate-spin")} />
                                 </Button>
                             </div>
-                            <CardDescription className="text-slate-400 font-bold uppercase tracking-widest text-[10px] mt-2">Connect your Telegram Bot via API Token</CardDescription>
+                            <CardDescription className="text-slate-400 font-bold uppercase tracking-widest text-[10px] mt-2">Connect your own Telegram Bot (saved only in this browser)</CardDescription>
                         </CardHeader>
                         <CardContent className="p-10 pt-4 space-y-8">
                             <div className="space-y-3">
-                                <label className="text-[10px] font-black uppercase text-slate-400 px-1">Bot API Token</label>
+                                <label className="text-[10px] font-black uppercase text-slate-400 px-1">Your Bot API Token</label>
                                 <div className="flex gap-2">
                                     <Input type="password" placeholder="e.g. 123456789:ABCDefG..." value={botToken} onChange={(e) => setBotToken(e.target.value)} className="h-14 rounded-2xl bg-slate-50 border-0 focus:ring-blue-100 font-mono text-sm" />
                                     <Button onClick={saveToken} className="h-14 px-8 rounded-2xl bg-slate-900 text-white font-black hover:bg-slate-800 shadow-xl">UPDATE</Button>
+                                    <Button variant="outline" onClick={clearToken} className="h-14 px-5 rounded-2xl font-black border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-200">CLEAR</Button>
                                 </div>
+                                <p className="text-xs text-slate-500 px-1">Every user uses their own bot token. Your token stays in your browser&apos;s local storage and is never shared with other users.</p>
                             </div>
                             <div className="space-y-3">
-                                <label className="text-[10px] font-black uppercase text-slate-400 px-1">Global Admin ID</label>
+                                <label className="text-[10px] font-black uppercase text-slate-400 px-1">Your Telegram ID</label>
                                 <div className="flex gap-2">
                                     <Input placeholder="Your numeric Telegram ID" value={telegramId} onChange={(e) => setTelegramId(e.target.value)} className="h-14 rounded-2xl bg-slate-50 border-0 focus:ring-blue-100 font-mono font-bold" />
                                     <Button onClick={saveId} className="h-14 px-8 rounded-2xl bg-slate-900 text-white font-black hover:bg-slate-800 shadow-xl">SAVE</Button>

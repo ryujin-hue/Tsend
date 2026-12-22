@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { APP_USER_ID } from "@/lib/config";
 import TelegramBot from "node-telegram-bot-api";
+import { getBotTokenFromRequest } from "@/lib/telegram-token";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const user = await prisma.user.findUnique({ where: { id: APP_USER_ID } });
+    const botToken = getBotTokenFromRequest(req);
 
-    if (!user?.botToken) {
-      return NextResponse.json({ message: "Bot token not configured" }, { status: 400 });
+    if (!botToken) {
+      return NextResponse.json(
+        { message: "Please enter your own Telegram Bot Token in Settings first." },
+        { status: 400 }
+      );
     }
 
-    const bot = new TelegramBot(user.botToken);
+    const bot = new TelegramBot(botToken);
     const updates = await bot.getUpdates({ limit: 100, timeout: 0 });
 
     const chats = new Map();
