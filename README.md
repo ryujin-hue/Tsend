@@ -199,7 +199,8 @@ Tsend/
 ## Kredit
 
 - **Project owner:** [ryujin-hue](https://github.com/ryujin-hue)
-- **Original project reference:** [ryujin-hue/TLSEND](https://github.com/ryujin-hue/TLSEND)
+- **Repository asal / rujukan:** [Kenza2233/MSDT](https://github.com/Kenza2233/MSDT)
+- **Related project reference:** [ryujin-hue/TLSEND](https://github.com/ryujin-hue/TLSEND)
 
 ---
 
