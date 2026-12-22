@@ -292,13 +292,6 @@ function expandCaption(template: string, fileName: string, index: number): strin
   return template.replace(/\{filename\}/g, filename).replace(/\{index\}/g, String(index)).replace(/\{date\}/g, formattedDate);
 }
 
-function expandCaption(template: string, fileName: string, index: number): string {
-  const date = new Date();
-  const formattedDate = `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
-  const filename = fileName.replace(/\\.[^.]+$/, "");
-  return template.replace(/\\{filename\\}/g, filename).replace(/\\{index\\}/g, String(index)).replace(/\\{date\\}/g, formattedDate);
-}
-
 export async function executeSendJob(
   initialJob: SendJobItem,
   botToken: string,
