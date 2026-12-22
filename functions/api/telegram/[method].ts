@@ -6,11 +6,9 @@ const ALLOWED_METHODS = new Set([
   "sendMediaGroup",
 ]);
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, x-telegram-bot-token",
-};
+const READ_METHODS = new Set(["getMe", "getUpdates"]);
+const MAX_JSON_BYTES = 1024 * 1024;
+const MAX_MULTIPART_BYTES = 50 * 1024 * 1024;
 
 interface PagesContext {
   request: Request;
@@ -19,54 +17,97 @@ interface PagesContext {
   };
 }
 
-export async function onRequestOptions(): Promise<Response> {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
+function responseHeaders(request: Request): Headers {
+  const requestUrl = new URL(request.url);
+  const origin = request.headers.get("Origin");
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Vary": "Origin",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, x-telegram-bot-token",
+  });
+
+  // The browser app and this Pages Function are same-origin. Do not expose
+  // the token-bearing proxy to arbitrary cross-origin websites.
+  headers.set("Access-Control-Allow-Origin", origin || requestUrl.origin);
+  return headers;
+}
+
+function jsonResponse(
+  request: Request,
+  body: Record<string, unknown>,
+  status: number
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: responseHeaders(request),
+  });
+}
+
+export async function onRequestOptions(context: PagesContext): Promise<Response> {
+  const origin = context.request.headers.get("Origin");
+  if (origin && origin !== new URL(context.request.url).origin) {
+    return jsonResponse(context.request, { ok: false, description: "Origin not allowed" }, 403);
+  }
+  return new Response(null, { status: 204, headers: responseHeaders(context.request) });
 }
 
 export async function onRequest(context: PagesContext): Promise<Response> {
+  const request = context.request;
+  const requestUrl = new URL(request.url);
+  const origin = request.headers.get("Origin");
+
+  if (origin && origin !== requestUrl.origin) {
+    return jsonResponse(request, { ok: false, description: "Origin not allowed" }, 403);
+  }
+
   const method = context.params.method ?? "";
   if (!ALLOWED_METHODS.has(method)) {
-    return new Response(
-      JSON.stringify({ ok: false, description: "Method not allowed" }),
-      {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...CORS_HEADERS },
-      }
+    return jsonResponse(request, { ok: false, description: "Method not allowed" }, 400);
+  }
+
+  const requestMethod = request.method.toUpperCase();
+  if (requestMethod !== (READ_METHODS.has(method) ? "GET" : "POST")) {
+    return jsonResponse(request, { ok: false, description: "HTTP method not allowed" }, 405);
+  }
+
+  const botToken = request.headers.get("x-telegram-bot-token")?.trim();
+  if (!botToken || !/^\d{5,15}:[A-Za-z0-9_-]{20,}$/.test(botToken)) {
+    return jsonResponse(
+      request,
+      { ok: false, description: "Telegram Bot Token tiada atau format tidak sah. Semak Settings." },
+      400
     );
   }
 
-  const botToken = context.request.headers.get("x-telegram-bot-token")?.trim();
-  if (!botToken) {
-    return new Response(
-      JSON.stringify({
-        ok: false,
-        description: "Missing x-telegram-bot-token header. Add your bot token in Settings.",
-      }),
-      {
-        status: 400,
-        headers: { "Content-Type": "application/json", ...CORS_HEADERS },
-      }
-    );
-  }
-
-  const url = new URL(context.request.url);
-  const telegramUrl = `https://api.telegram.org/bot${botToken}/${method}${url.search}`;
+  const telegramUrl = `https://api.telegram.org/bot${botToken}/${method}${requestUrl.search}`;
 
   try {
-    const reqMethod = context.request.method.toUpperCase();
-    const init: RequestInit = {
-      method: reqMethod === "GET" ? "GET" : "POST",
-    };
+    const init: RequestInit = { method: requestMethod };
 
-    if (init.method === "POST") {
-      const contentType = context.request.headers.get("content-type") ?? "";
-      if (contentType.includes("multipart/form-data")) {
-        init.body = await context.request.arrayBuffer();
-        init.headers = { "Content-Type": contentType };
-      } else if (contentType.includes("application/json")) {
-        init.body = await context.request.text();
-        init.headers = { "Content-Type": "application/json" };
+    if (requestMethod === "POST") {
+      const contentType = request.headers.get("content-type") ?? "";
+      const isMultipart = contentType.toLowerCase().includes("multipart/form-data");
+      const isJson = contentType.toLowerCase().includes("application/json");
+
+      if (!isMultipart && !isJson) {
+        return jsonResponse(request, { ok: false, description: "Content-Type tidak disokong" }, 415);
       }
+
+      const maxBytes = isMultipart ? MAX_MULTIPART_BYTES : MAX_JSON_BYTES;
+      const declaredLength = Number(request.headers.get("content-length") || 0);
+      if (declaredLength > maxBytes) {
+        return jsonResponse(request, { ok: false, description: "Saiz permintaan terlalu besar" }, 413);
+      }
+
+      const body = await request.arrayBuffer();
+      if (body.byteLength > maxBytes) {
+        return jsonResponse(request, { ok: false, description: "Saiz permintaan terlalu besar" }, 413);
+      }
+
+      init.body = body;
+      init.headers = { "Content-Type": contentType };
     }
 
     const upstream = await fetch(telegramUrl, init);
@@ -74,20 +115,13 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     return new Response(bodyText, {
       status: upstream.status,
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-store",
-        ...CORS_HEADERS,
-      },
+      headers: responseHeaders(request),
     });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Telegram proxy error";
-    return new Response(
-      JSON.stringify({ ok: false, description: message }),
-      {
-        status: 502,
-        headers: { "Content-Type": "application/json", ...CORS_HEADERS },
-      }
+  } catch {
+    return jsonResponse(
+      request,
+      { ok: false, description: "Tidak dapat menghubungi Telegram. Cuba semula selepas menyemak sambungan." },
+      502
     );
   }
 }
