@@ -51,6 +51,7 @@ export default function GalleryPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
   const [captionDraft, setCaptionDraft] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const itemsRef = useRef<ImageItem[]>([]);
 
   const loadImages = async () => {
@@ -103,13 +104,26 @@ export default function GalleryPage() {
   };
 
   const handleDelete = async (ids: string[]) => {
-    if (!ids.length) return;
-    if (!confirm(`Padam ${ids.length} gambar ini daripada pelayar anda?`)) return;
-    await deleteImages(ids);
-    setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
-    if (previewIdx !== null) setPreviewIdx(null);
-    toast.success(`${ids.length} gambar dipadam`);
-    await loadImages();
+    if (!ids.length || deleting) return;
+    if (!confirm(`Padam ${ids.length} gambar ini daripada gallery tempatan? Tindakan ini tidak boleh dibuat asal.`)) return;
+    setDeleting(true);
+    try {
+      await deleteImages(ids);
+      setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+      setPreviewIdx(null);
+      toast.success(`${ids.length} gambar dipadam daripada gallery.`);
+      await loadImages();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal memadam gambar.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDeleteAll = async () => {
+    if (!items.length || deleting) return;
+    if (!confirm(`Padam SEMUA ${items.length} gambar daripada gallery tempatan? Rekod penghantaran dan mesej Telegram tidak akan dipadam.`)) return;
+    await handleDelete(items.map((item) => item.id));
   };
 
   const handleSaveCaption = async () => {
@@ -136,7 +150,18 @@ export default function GalleryPage() {
             {items.length} gambar disimpan secara lokal dalam pelayar anda.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {items.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={handleDeleteAll}
+              disabled={deleting}
+              className="rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50"
+            >
+              <Trash2 className="h-4 w-4 mr-1.5" />
+              {deleting ? "Memadam..." : "Padam Semua"}
+            </Button>
+          )}
           <Button asChild variant="outline" className="rounded-xl bg-white">
             <Link href="/upload">
               <Upload className="h-4 w-4 mr-1.5" />
@@ -207,6 +232,7 @@ export default function GalleryPage() {
             <Button
               size="sm"
               onClick={() => handleDelete(selectedIds)}
+              disabled={deleting}
               className="bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
             >
               <Trash2 className="h-3.5 w-3.5 mr-1.5" />
@@ -386,6 +412,7 @@ export default function GalleryPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => handleDelete([activePreview.id])}
+                    disabled={deleting}
                     className="text-rose-600 hover:bg-rose-50 border-rose-200 rounded-xl"
                   >
                     <Trash2 className="h-3.5 w-3.5 mr-1.5" />
