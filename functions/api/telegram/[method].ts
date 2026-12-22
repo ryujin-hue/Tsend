@@ -3,7 +3,9 @@ const ALLOWED_METHODS = new Set([
   "getUpdates",
   "sendMessage",
   "sendPhoto",
+  "sendDocument",
   "sendMediaGroup",
+  "createForumTopic",
 ]);
 
 const READ_METHODS = new Set(["getMe", "getUpdates"]);
