@@ -35,3 +35,5 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+# ZIP Studio feature validation remains part of the normal CI pipeline.
