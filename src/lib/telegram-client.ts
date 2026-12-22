@@ -257,7 +257,7 @@ async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise
       const logoLoaded = await new Promise<boolean>((resolve) => {
         logo.onload = () => resolve(true);
         logo.onerror = () => resolve(false);
-        logo.src = "/logo-watermark.png";
+        logo.src = "/brand/tsend-logo-watermark.svg";
       });
       if (logoLoaded) {
         const maxWidth = Math.round(Math.min(canvas.width, canvas.height) * 0.24);
