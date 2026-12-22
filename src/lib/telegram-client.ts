@@ -197,7 +197,7 @@ export async function sendFileToTopic(
   caption?: string
 ): Promise<number> {
   const sendAsPhoto =
-    /^image\\/(jpeg|png)$/.test(file.type) && file.size <= 10 * 1024 * 1024;
+    /^image\/(jpeg|png)$/.test(file.type) && file.size <= 10 * 1024 * 1024;
   const method = sendAsPhoto ? "sendPhoto" : "sendDocument";
   const formData = new FormData();
   formData.append("chat_id", chatId);
