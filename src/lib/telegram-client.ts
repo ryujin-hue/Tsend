@@ -24,9 +24,23 @@ interface TelegramApiResult<T> {
   ok: boolean;
   result?: T;
   description?: string;
+  error_code?: number;
   parameters?: {
     retry_after?: number;
   };
+}
+
+function isRetryableTelegramError(error: TelegramApiResult<unknown>): boolean {
+  return error.error_code === 429 ||
+    (typeof error.error_code === "number" && error.error_code >= 500);
+}
+
+function getRetryDelay(error: TelegramApiResult<unknown>, attempt: number): number {
+  const retryAfter = error.parameters?.retry_after;
+  if (typeof retryAfter === "number" && Number.isFinite(retryAfter)) {
+    return Math.min(Math.max(retryAfter * 1000, 1000), 60_000);
+  }
+  return Math.min(1200 * attempt, 5000);
 }
 
 let proxyAvailable: boolean | null = null;
@@ -253,17 +267,20 @@ export async function executeSendJob(
           }
 
           formData.append("media", JSON.stringify(media));
-          const res = await callTelegram<Array<{ message_id: number }>>(
-            botToken,
-            "sendMediaGroup",
-            { httpMethod: "POST", formData }
-          );
+          let res: TelegramApiResult<Array<{ message_id: number }>> | null = null;
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            res = await callTelegram<Array<{ message_id: number }>>(
+              botToken,
+              "sendMediaGroup",
+              { httpMethod: "POST", formData }
+            );
+            if (res.ok || !isRetryableTelegramError(res) || attempt === 3) break;
+            await sleep(getRetryDelay(res, attempt));
+            if (options.shouldCancel()) break;
+          }
 
-          if (!res.ok) {
-            if (res.parameters?.retry_after) {
-              await sleep(res.parameters.retry_after * 1000);
-            }
-            throw new Error(res.description || "Gagal menghantar album");
+          if (!res?.ok) {
+            throw new Error(res?.description || "Gagal menghantar album");
           }
 
           const now = new Date().toISOString();
@@ -325,7 +342,7 @@ export async function executeSendJob(
     let lastError = "";
     let success = false;
 
-    while (attempt < 2 && !success && !options.shouldCancel()) {
+    while (attempt < 3 && !success && !options.shouldCancel()) {
       attempt++;
       try {
         const img = await getImageRecordById(rec.imageId);
@@ -350,12 +367,11 @@ export async function executeSendJob(
 
         if (!res.ok) {
           lastError = res.description || "Gagal menghantar gambar";
-          if (res.parameters?.retry_after && attempt < 2) {
-            await sleep(res.parameters.retry_after * 1000);
+          if (isRetryableTelegramError(res) && attempt < 3) {
+            await sleep(getRetryDelay(res, attempt));
             continue;
           }
-          if (attempt < 2) await sleep(1200);
-          continue;
+          break;
         }
 
         const now = new Date().toISOString();
@@ -367,8 +383,10 @@ export async function executeSendJob(
         await updateImagesStatus([rec.imageId], "sent");
         success = true;
       } catch (err) {
+        // A network failure may happen after Telegram accepted the upload.
+        // Do not resend automatically because that could create duplicates.
         lastError = err instanceof Error ? err.message : "Ralat rangkaian";
-        if (attempt < 2) await sleep(1200);
+        break;
       }
     }
 
