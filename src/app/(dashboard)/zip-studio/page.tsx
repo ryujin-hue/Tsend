@@ -383,7 +383,7 @@ export default function ZipStudioPage() {
             </Button>
           </div>
         )}
-        <p className="text-xs text-slate-500">Had keselamatan: ZIP maksimum 100 MB, 300 fail, 300 MB selepas ekstrak, dan 50 MB setiap fail. ZIP standard sahaja; ZIP64/encrypted tidak disokong.</p>
+        <p className="text-xs text-slate-500">Had keselamatan: ZIP maksimum 50 MB, 250 fail, 150 MB selepas ekstrak, dan 48 MB setiap fail. ZIP standard sahaja; ZIP64/encrypted tidak disokong.</p>
         <Button onClick={handleExtract} disabled={!archive || busy} className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white">
           {busy && stage === "extracting" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Archive className="h-4 w-4 mr-2" />}
           Ekstrak ZIP
