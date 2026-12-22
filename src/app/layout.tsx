@@ -22,8 +22,8 @@ export const metadata: Metadata = {
     "Send images and albums to your Telegram groups and channels directly from your browser with your own bot token. No login required.",
   manifest: "/manifest.json",
   icons: {
-    icon: [{ url: "/brand/tsend-favicon.svg", type: "image/png", sizes: "64x64" }],
-    apple: [{ url: "/brand/tsend-app-icon.svg", type: "image/png", sizes: "180x180" }],
+    icon: [{ url: "/brand/tsend-favicon.svg", type: "image/svg+xml", sizes: "any" }],
+    apple: [{ url: "/brand/tsend-app-icon.svg", type: "image/svg+xml", sizes: "any" }],
   },
 };
 
