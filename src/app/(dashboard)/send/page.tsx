@@ -72,7 +72,7 @@ function sanitizeCaptionHtml(value: string): string {
     if (!allowed.has(node.tagName)) return children;
     if (node.tagName === "A") {
       const href = node.getAttribute("href") || "";
-      if (!/^https?:\\/\\//i.test(href)) return children;
+      if (!href.startsWith("https://") && !href.startsWith("http://")) return children;
       return `<a href="${href.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" rel="noopener noreferrer">${children}</a>`;
     }
     return `<${node.tagName.toLowerCase()}>${children}</${node.tagName.toLowerCase()}>`;
