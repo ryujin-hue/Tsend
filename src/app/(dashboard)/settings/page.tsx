@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
 import {
   Bot,
   Eye,
@@ -50,6 +55,9 @@ export default function SettingsPage() {
   const [botInfo, setBotInfo] = useState<BotInfoResponse>({ connected: false });
   const [checking, setChecking] = useState(false);
   const [pendingAction, setPendingAction] = useState<"images" | "history" | "reset" | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installSupported, setInstallSupported] = useState(true);
+  const [botIconFailed, setBotIconFailed] = useState(false);
 
   // Preferences
   const [sendAsAlbum, setSendAsAlbum] = useState(true);
@@ -82,6 +90,18 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
+    const handleBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setInstallSupported(false);
+      toast.success("Tsend berjaya dipasang.");
+    };
+    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    window.addEventListener("appinstalled", handleInstalled);
+    if (window.matchMedia("(display-mode: standalone)").matches) setInstallSupported(false);
     const existing = getStoredBotToken();
     setSavedToken(existing);
     setTelegramId(getStoredTelegramId());
@@ -90,7 +110,22 @@ export default function SettingsPage() {
     setAlbumSize(prefs.albumSize);
     refreshSummary();
     if (existing) checkToken(existing);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
   }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) {
+      toast.info("Jika pemasangan tidak ditawarkan, buka menu pelayar dan pilih Tambah ke Skrin Utama.");
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    setInstallPrompt(null);
+    if (choice.outcome === "accepted") toast.success("Permintaan pemasangan diterima.");
+  };
 
   const handleSaveToken = async () => {
     const trimmed = tokenInput.trim();
@@ -213,6 +248,11 @@ export default function SettingsPage() {
         </p>
       </div>
 
+      <section className="surface-card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div><h2 className="text-sm font-semibold text-slate-900">Aplikasi Tsend</h2><p className="mt-1 text-xs text-slate-500">Pasang Tsend pada peranti untuk akses seperti aplikasi.</p></div>
+        <Button type="button" onClick={() => { void handleInstallPwa(); }} disabled={!installSupported} className="rounded-xl bg-sky-600 text-white hover:bg-sky-700">Pasang Aplikasi (Install PWA)</Button>
+      </section>
+
       <section className="surface-card p-5 space-y-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">Sandaran & Pemulihan Tetapan</h2>
@@ -234,7 +274,7 @@ export default function SettingsPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-                  <Bot className="h-5 w-5" />
+                  {botIconFailed ? <Bot className="h-5 w-5" /> : <img src="/app-icon.png" alt="" className="h-8 w-8 rounded-lg object-contain" onError={() => setBotIconFailed(true)} />}
                 </div>
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">

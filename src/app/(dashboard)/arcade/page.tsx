@@ -9,6 +9,7 @@ const SIZE = 12;
 type Point = { x: number; y: number };
 
 function SnakeGame() {
+  const [logoFailed, setLogoFailed] = useState(false);
   const initialSnake = [{ x: 4, y: 6 }, { x: 3, y: 6 }, { x: 2, y: 6 }];
   const [snake, setSnake] = useState<Point[]>(initialSnake);
   const [food, setFood] = useState<Point>({ x: 8, y: 6 });
@@ -73,6 +74,7 @@ function SnakeGame() {
   return (
     <section tabIndex={0} onKeyDown={handleKeyDown} className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white outline-none focus-visible:ring-2 focus-visible:ring-lime-400">
       <div className="flex items-center justify-between gap-3">
+        {logoFailed ? <Gamepad2 className="h-5 w-5 text-lime-300" /> : <img src="/logo-dark.png" alt="Tsend" className="h-6 w-auto object-contain" onError={() => setLogoFailed(true)} />}
         <div><h2 className="font-semibold">Snake</h2><p className="text-xs text-slate-400">Keyboard atau butang sentuh</p></div>
         <Badge className="border-0 bg-lime-400/15 text-lime-300">SCORE {score}</Badge>
       </div>

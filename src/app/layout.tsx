@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import PwaRegister from "@/components/pwa-register";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
@@ -19,7 +20,14 @@ export const metadata: Metadata = {
   title: "Tsend — Telegram Image Sender",
   description:
     "Send images and albums to your Telegram groups and channels directly from your browser with your own bot token. No login required.",
+  manifest: "/manifest.json",
+  icons: {
+    icon: [{ url: "/favicon.png", type: "image/png", sizes: "64x64" }],
+    apple: [{ url: "/app-icon.png", type: "image/png", sizes: "180x180" }],
+  },
 };
+
+export const viewport: Viewport = { themeColor: "#0284C7" };
 
 export default function RootLayout({
   children,
@@ -30,6 +38,7 @@ export default function RootLayout({
     <html lang="ms" className={`${jakarta.variable} ${jetbrainsMono.variable}`}>
       <body className="font-sans">
         <Toaster richColors position="top-right" closeButton />
+        <PwaRegister />
         {children}
       </body>
     </html>

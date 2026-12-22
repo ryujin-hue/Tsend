@@ -42,6 +42,8 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const [brandLogoFailed, setBrandLogoFailed] = useState(false);
+  const [botIconFailed, setBotIconFailed] = useState(false);
   const [botStatus, setBotStatus] = useState<{
     checked: boolean;
     connected: boolean;
@@ -81,17 +83,7 @@ export default function DashboardLayout({
           onClick={onNavigate}
           className="flex items-center gap-2.5 group focus:outline-none"
         >
-          <div className="h-9 w-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
-            <Send className="h-4 w-4 -ml-0.5 mt-0.5" />
-          </div>
-          <div className="leading-tight">
-            <span className="text-[17px] font-bold tracking-tight text-slate-900 block">
-              Tsend
-            </span>
-            <span className="text-[11px] font-medium text-slate-400 block">
-              Telegram Studio
-            </span>
-          </div>
+          {brandLogoFailed ? <div className="h-9 w-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm"><Send className="h-4 w-4" /></div> : <img src="/logo.png" alt="Tsend" className="h-8 w-auto object-contain" onError={() => setBrandLogoFailed(true)} />}
         </Link>
       </div>
 
@@ -149,7 +141,7 @@ export default function DashboardLayout({
                 : "bg-white text-slate-500 border border-slate-200"
             )}
           >
-            <Bot className="h-4 w-4" />
+            {botIconFailed ? <Bot className="h-4 w-4" /> : <img src="/app-icon.png" alt="" className="h-7 w-7 rounded-md object-contain" onError={() => setBotIconFailed(true)} />}
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-slate-900 truncate">

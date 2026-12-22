@@ -243,7 +243,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise<Blob> {
-  if (!settings?.enabled || !settings.text.trim() || typeof document === "undefined") return blob;
+  if (!settings?.enabled || (settings.mode !== "logo" && !settings.text.trim()) || typeof document === "undefined") return blob;
   const bitmap = await createImageBitmap(blob);
   try {
     const canvas = document.createElement("canvas");
@@ -252,6 +252,28 @@ async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise
     const context = canvas.getContext("2d");
     if (!context) return blob;
     context.drawImage(bitmap, 0, 0);
+    if (settings.mode === "logo") {
+      const logo = new Image();
+      const logoLoaded = await new Promise<boolean>((resolve) => {
+        logo.onload = () => resolve(true);
+        logo.onerror = () => resolve(false);
+        logo.src = "/logo-watermark.png";
+      });
+      if (logoLoaded) {
+        const maxWidth = Math.round(Math.min(canvas.width, canvas.height) * 0.24);
+        const ratio = logo.naturalWidth > 0 ? logo.naturalHeight / logo.naturalWidth : 1;
+        const width = Math.min(maxWidth, canvas.width * 0.35);
+        const height = width * ratio;
+        const padding = Math.max(12, Math.round(width * 0.08));
+        let x = canvas.width - width - padding;
+        let y = canvas.height - height - padding;
+        if (settings.position === "bottom-left") x = padding;
+        if (settings.position === "center") { x = (canvas.width - width) / 2; y = (canvas.height - height) / 2; }
+        context.globalAlpha = Math.min(1, Math.max(0.1, settings.opacity));
+        context.drawImage(logo, x, y, width, height);
+        context.globalAlpha = 1;
+      }
+    } else {
     const fontSize = Math.max(16, Math.round(Math.min(canvas.width, canvas.height) * 0.035));
     const padding = Math.max(12, Math.round(fontSize * 0.65));
     context.font = `600 ${fontSize}px Arial, sans-serif`;
@@ -272,6 +294,7 @@ async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise
     context.shadowColor = "rgba(0,0,0,0.7)";
     context.shadowBlur = Math.max(2, fontSize * 0.15);
     context.fillText(settings.text, x, y);
+    }
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Gagal menghasilkan imej tera air.")), "image/jpeg", 0.92);
     });

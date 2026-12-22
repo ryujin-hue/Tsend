@@ -63,6 +63,7 @@ export interface SendRecordItem {
 
 export interface WatermarkSettings {
   enabled: boolean;
+  mode?: "text" | "logo";
   text: string;
   position: "bottom-right" | "bottom-left" | "center";
   opacity: number;
