@@ -297,7 +297,12 @@ export default function ZipStudioPage() {
     const failedNames: string[] = [];
     const topicByFolder = new Map<string, number | null>();
     if (autoTopicsByFolder) {
-      const allTopics = JSON.parse(localStorage.getItem(TOPICS_KEY) || "{}") as Record<string, SavedTopic[]>;
+      let allTopics: Record<string, SavedTopic[]> = {};
+      try {
+        allTopics = JSON.parse(localStorage.getItem(TOPICS_KEY) || "{}") as Record<string, SavedTopic[]>;
+      } catch {
+        allTopics = {};
+      }
       const groupTopics = [...(allTopics[selectedGroup.id] || topics)];
       const folders = Array.from(new Set(entries.map((entry) => entry.path.includes("/") ? entry.path.split("/")[0] : "")));
       for (const folder of folders) {
@@ -314,7 +319,10 @@ export default function ZipStudioPage() {
           } catch (error) {
             const message = error instanceof Error ? error.message : "Gagal mencipta Topic.";
             setLogs((current) => [`Topic "${folder}" gagal dicipta: ${message}`, ...current].slice(0, 30));
-            throw error;
+            setBusy(false);
+            setStage("idle");
+            toast.error(message);
+            return;
           }
         }
         topicByFolder.set(folder, topic.messageThreadId);
