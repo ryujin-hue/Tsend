@@ -274,7 +274,7 @@ export default function SettingsPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-                  {botIconFailed ? <Bot className="h-5 w-5" /> : <img src="/app-icon.png" alt="" className="h-8 w-8 rounded-lg object-contain" onError={() => setBotIconFailed(true)} />}
+                  {botIconFailed ? <Bot className="h-5 w-5" /> : <img src="/brand/tsend-app-icon.svg" alt="" className="h-8 w-8 rounded-lg object-contain" onError={() => setBotIconFailed(true)} />}
                 </div>
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
