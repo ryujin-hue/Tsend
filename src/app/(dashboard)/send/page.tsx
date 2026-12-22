@@ -66,6 +66,7 @@ export default function SendPage() {
   const [grpSearch, setGrpSearch] = useState("");
   const [selectedFolder, setSelectedFolder] = useState("all");
   const [topicSelections, setTopicSelections] = useState<Record<string, string>>({});
+  const [topicRegistry, setTopicRegistry] = useState<Record<string, Array<{ messageThreadId: number; name: string }>>>({});
   const folderInputRef = useRef<HTMLInputElement>(null);
 
   // Settings
@@ -91,6 +92,7 @@ export default function SendPage() {
     setHasToken(Boolean(getStoredBotToken()));
     try {
       const savedTopics = JSON.parse(localStorage.getItem("tsend_forum_topics_v1") || "{}") as Record<string, Array<{ messageThreadId: number; name: string }>>;
+      setTopicRegistry(savedTopics);
       const initial: Record<string, string> = {};
       for (const groupId of Object.keys(savedTopics)) initial[groupId] = "general";
       setTopicSelections(initial);
@@ -128,11 +130,6 @@ export default function SendPage() {
   }, [images, imgSearch, selectedFolder]);
 
   const folderOptions = useMemo(() => Array.from(new Set(images.map((image) => image.folderPath).filter((path): path is string => Boolean(path)))).sort(), [images]);
-
-  const savedTopics = useMemo(() => {
-    try { return JSON.parse(localStorage.getItem("tsend_forum_topics_v1") || "{}") as Record<string, Array<{ messageThreadId: number; name: string }>>; }
-    catch { return {}; }
-  }, [selectedGroups.join("|"), groups.length]);
 
   const filteredGroups = useMemo(() => {
     const q = grpSearch.trim().toLowerCase();
@@ -500,7 +497,7 @@ export default function SendPage() {
                       <span className="text-[11px] font-medium text-slate-700 truncate block">{group.title}</span>
                       <select value={topicSelections[group.id] || "general"} onChange={(event) => setTopicSelections((current) => ({ ...current, [group.id]: event.target.value }))} className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs">
                         <option value="general">General (default)</option>
-                        {(savedTopics[group.id] || []).map((topic) => <option key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</option>)}
+                        {(topicRegistry[group.id] || []).map((topic) => <option key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</option>)}
                       </select>
                     </label>
                   ))}
