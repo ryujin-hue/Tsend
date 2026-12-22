@@ -3,9 +3,9 @@ export interface ExtractedZipFile {
   path: string;
 }
 
-const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
-const MAX_EXTRACTED_BYTES = 300 * 1024 * 1024;
-const MAX_ENTRIES = 300;
+const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
+const MAX_EXTRACTED_BYTES = 150 * 1024 * 1024;
+const MAX_ENTRIES = 250;
 
 function safePath(path: string): string | null {
   const normalized = path.replace(/\\/g, "/");
@@ -31,7 +31,7 @@ async function inflateRaw(data: Uint8Array): Promise<Blob> {
 
 export async function extractZip(file: File): Promise<ExtractedZipFile[]> {
   if (!file.name.toLowerCase().endsWith(".zip")) throw new Error("Pilih fail .zip sahaja.");
-  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("ZIP melebihi had 100 MB.");
+  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("ZIP melebihi had 48 MB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const minEocd = Math.max(0, bytes.length - 65557);
@@ -79,7 +79,7 @@ export async function extractZip(file: File): Promise<ExtractedZipFile[]> {
     const path = safePath(name);
     if (!path) continue;
     if (path.endsWith("/")) continue;
-    if (uncompressedSize > 50 * 1024 * 1024) {
+    if (uncompressedSize > 48 * 1024 * 1024) {
       throw new Error(`Fail ${path} melebihi had 50 MB.`);
     }
     totalUncompressed += uncompressedSize;
