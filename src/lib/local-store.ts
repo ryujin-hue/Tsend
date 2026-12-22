@@ -215,6 +215,7 @@ export function createJob(input: {
   albumSize: number;
   delayMs: number;
   caption: string | null;
+  topicByGroup?: Record<string, number | null>;
 }): SendJobItem {
   const now = new Date().toISOString();
   const jobId = uid("job");
