@@ -15,6 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,6 +53,7 @@ export default function GalleryPage() {
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
   const [captionDraft, setCaptionDraft] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
   const itemsRef = useRef<ImageItem[]>([]);
 
   const loadImages = async () => {
@@ -103,14 +105,20 @@ export default function GalleryPage() {
     );
   };
 
-  const handleDelete = async (ids: string[]) => {
+  const requestDelete = (ids: string[]) => {
     if (!ids.length || deleting) return;
-    if (!confirm(`Padam ${ids.length} gambar ini daripada gallery tempatan? Tindakan ini tidak boleh dibuat asal.`)) return;
+    setDeleteTarget(ids);
+  };
+
+  const handleDelete = async () => {
+    const ids = deleteTarget;
+    if (!ids?.length || deleting) return;
     setDeleting(true);
     try {
       await deleteImages(ids);
       setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
       setPreviewIdx(null);
+      setDeleteTarget(null);
       toast.success(`${ids.length} gambar dipadam daripada gallery.`);
       await loadImages();
     } catch (error) {
@@ -118,11 +126,6 @@ export default function GalleryPage() {
     } finally {
       setDeleting(false);
     }
-  };
-
-  const handleDeleteAll = async () => {
-    if (!items.length || deleting) return;
-    await handleDelete(items.map((item) => item.id));
   };
 
   const handleSaveCaption = async () => {
@@ -140,6 +143,15 @@ export default function GalleryPage() {
 
   return (
     <div className="space-y-6">
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && !deleting && setDeleteTarget(null)}>
+        <AlertDialogContent><AlertDialogHeader>
+          <AlertDialogTitle>Sahkan pemadaman gambar</AlertDialogTitle>
+          <AlertDialogDescription>Padam {deleteTarget?.length ?? 0} gambar daripada galeri tempatan? Tindakan ini tidak boleh dibuat asal dan tidak memadam mesej Telegram.</AlertDialogDescription>
+        </AlertDialogHeader><AlertDialogFooter>
+          <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+          <AlertDialogAction onClick={(event) => { event.preventDefault(); void handleDelete(); }} disabled={deleting} className="bg-rose-600 hover:bg-rose-700 text-white">{deleting ? "Memadam..." : "Padam gambar"}</AlertDialogAction>
+        </AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -153,7 +165,7 @@ export default function GalleryPage() {
           {items.length > 0 && (
             <Button
               variant="outline"
-              onClick={handleDeleteAll}
+              onClick={() => requestDelete(items.map((item) => item.id))}
               disabled={deleting}
               className="rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50"
             >
@@ -230,7 +242,7 @@ export default function GalleryPage() {
             </Button>
             <Button
               size="sm"
-              onClick={() => handleDelete(selectedIds)}
+              onClick={() => requestDelete(selectedIds)}
               disabled={deleting}
               className="bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
             >
@@ -410,7 +422,7 @@ export default function GalleryPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => handleDelete([activePreview.id])}
+                    onClick={() => requestDelete([activePreview.id])}
                     disabled={deleting}
                     className="text-rose-600 hover:bg-rose-50 border-rose-200 rounded-xl"
                   >

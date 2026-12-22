@@ -25,17 +25,17 @@ export default function Error({
           </div>
         </div>
         <div>
-          <h2 className="text-3xl font-black text-slate-900 tracking-tight">Something went wrong</h2>
+          <h2 className="text-3xl font-black text-slate-900 tracking-tight">Berlaku ralat</h2>
           <p className="mt-2 text-slate-500 font-medium leading-relaxed">
-            An unexpected error occurred. We've been notified and are working on it.
+            Ralat tidak dijangka berlaku. Cuba muat semula halaman ini.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-4">
           <Button
             onClick={reset}
-            className="flex-1 bg-indigo-600 hover:bg-indigo-700 h-12 rounded-xl font-bold gap-2"
+            className="flex-1 bg-sky-600 hover:bg-sky-700 h-12 rounded-xl font-bold gap-2"
           >
-            <RotateCcw className="h-4 w-4" /> Try Again
+            <RotateCcw className="h-4 w-4" /> Cuba Lagi
           </Button>
           <Button
             asChild
@@ -43,7 +43,7 @@ export default function Error({
             className="flex-1 h-12 rounded-xl font-bold border-slate-200 gap-2"
           >
             <Link href="/">
-              <Home className="h-4 w-4" /> Go Home
+              <Home className="h-4 w-4" /> Ke Laman Utama
             </Link>
           </Button>
         </div>

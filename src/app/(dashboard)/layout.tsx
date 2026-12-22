@@ -25,15 +25,15 @@ import { getStoredBotToken } from "@/lib/client-token";
 import { verifyBotToken } from "@/lib/telegram-client";
 
 const navItems = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard, desc: "Overview & setup" },
-  { name: "Upload", href: "/upload", icon: Upload, desc: "Add images locally" },
-  { name: "Gallery", href: "/gallery", icon: ImageIcon, desc: "Manage media" },
-  { name: "Send", href: "/send", icon: Send, desc: "Deliver to groups" },
-  { name: "ZIP Studio", href: "/zip-studio", icon: Archive, desc: "Extract ZIP & send to topics" },
-  { name: "Arcade", href: "/arcade", icon: Gamepad2, desc: "Mini games & high scores" },
-  { name: "Groups", href: "/groups", icon: Users, desc: "Target chats" },
-  { name: "History", href: "/history", icon: History, desc: "Delivery logs" },
-  { name: "Settings", href: "/settings", icon: Settings, desc: "Bot token & data" },
+  { name: "Dashboard", href: "/", icon: LayoutDashboard, desc: "Ringkasan dan persediaan" },
+  { name: "Upload", href: "/upload", icon: Upload, desc: "Tambah gambar ke pelayar" },
+  { name: "Gallery", href: "/gallery", icon: ImageIcon, desc: "Urus koleksi media" },
+  { name: "Send", href: "/send", icon: Send, desc: "Hantar ke group Telegram" },
+  { name: "ZIP Studio", href: "/zip-studio", icon: Archive, desc: "Ekstrak ZIP dan hantar ke Topic" },
+  { name: "Arcade", href: "/arcade", icon: Gamepad2, desc: "Permainan mini" },
+  { name: "Groups", href: "/groups", icon: Users, desc: "Urus group sasaran" },
+  { name: "History", href: "/history", icon: History, desc: "Rekod penghantaran" },
+  { name: "Settings", href: "/settings", icon: Settings, desc: "Token bot dan data pelayar" },
 ];
 
 export default function DashboardLayout({
@@ -97,7 +97,7 @@ export default function DashboardLayout({
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Main navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-thin">
+      <nav aria-label="Navigasi utama" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-thin">
         {navItems.map((item) => {
           const isActive =
             item.href === "/"
@@ -194,13 +194,13 @@ export default function DashboardLayout({
                   variant="ghost"
                   size="icon"
                   className="lg:hidden shrink-0"
-                  aria-label="Open menu"
+                  aria-label="Buka menu"
                 >
                   <Menu className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
               <SheetContent side="left" className="p-0 w-64 border-r-0">
-                <SheetTitle className="sr-only">Navigation menu</SheetTitle>
+                <SheetTitle className="sr-only">Menu navigasi</SheetTitle>
                 <SidebarBody onNavigate={() => setMobileOpen(false)} />
               </SheetContent>
             </Sheet>
@@ -233,7 +233,7 @@ export default function DashboardLayout({
               />
               {botStatus.connected
                 ? `@${botStatus.username}`
-                : "Connect Bot"}
+                : "Sambung Bot"}
             </Link>
 
             {currentNav.href !== "/send" && (

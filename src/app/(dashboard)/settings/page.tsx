@@ -16,6 +16,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -46,6 +47,7 @@ export default function SettingsPage() {
   const [telegramId, setTelegramId] = useState("");
   const [botInfo, setBotInfo] = useState<BotInfoResponse>({ connected: false });
   const [checking, setChecking] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"images" | "history" | "reset" | null>(null);
 
   // Preferences
   const [delayMs, setDelayMs] = useState(1200);
@@ -132,21 +134,18 @@ export default function SettingsPage() {
   };
 
   const handleClearImages = async () => {
-    if (!confirm("Padam semua gambar daripada pelayar ini?")) return;
     await clearAllImages();
     await refreshSummary();
     toast.success("Semua gambar telah dipadam");
   };
 
   const handleClearHistory = async () => {
-    if (!confirm("Padam semua sejarah penghantaran daripada pelayar ini?")) return;
     clearJobs();
     await refreshSummary();
     toast.success("Semua sejarah telah dipadam");
   };
 
   const handleResetAll = async () => {
-    if (!confirm("Padam SEMUA data (gambar, group, sejarah & token) dari pelayar ini?")) return;
     await clearAllImages();
     clearJobs();
     saveGroups([]);
@@ -159,8 +158,25 @@ export default function SettingsPage() {
     toast.success("Semua data pelayar telah diset semula");
   };
 
+  const confirmPendingAction = async () => {
+    const action = pendingAction;
+    setPendingAction(null);
+    if (action === "images") await handleClearImages();
+    else if (action === "history") await handleClearHistory();
+    else if (action === "reset") await handleResetAll();
+  };
+
   return (
     <div className="space-y-6">
+      <AlertDialog open={pendingAction !== null} onOpenChange={(isOpen) => !isOpen && setPendingAction(null)}>
+        <AlertDialogContent><AlertDialogHeader>
+          <AlertDialogTitle>{pendingAction === "images" ? "Padam semua gambar?" : pendingAction === "history" ? "Padam semua sejarah?" : "Set semula semua data pelayar?"}</AlertDialogTitle>
+          <AlertDialogDescription>{pendingAction === "images" ? "Semua gambar dalam storan tempatan pelayar ini akan dipadam. Mesej Telegram tidak terjejas." : pendingAction === "history" ? "Semua rekod sejarah penghantaran tempatan akan dipadam." : "Semua gambar, group, sejarah, token bot dan Telegram ID yang disimpan dalam pelayar ini akan dipadam. Tindakan ini tidak boleh dibuat asal."}</AlertDialogDescription>
+        </AlertDialogHeader><AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction onClick={(event) => { event.preventDefault(); void confirmPendingAction(); }} className="bg-rose-600 hover:bg-rose-700 text-white">Sahkan pemadaman</AlertDialogAction>
+        </AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           Tetapan
@@ -399,7 +415,7 @@ export default function SettingsPage() {
             <div className="space-y-2 pt-2">
               <Button
                 variant="outline"
-                onClick={handleClearImages}
+                onClick={() => setPendingAction("images")}
                 className="w-full justify-start rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50"
               >
                 <Trash2 className="h-4 w-4 mr-2" />
@@ -407,7 +423,7 @@ export default function SettingsPage() {
               </Button>
               <Button
                 variant="outline"
-                onClick={handleClearHistory}
+                onClick={() => setPendingAction("history")}
                 className="w-full justify-start rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50"
               >
                 <Trash2 className="h-4 w-4 mr-2" />
@@ -415,7 +431,7 @@ export default function SettingsPage() {
               </Button>
               <Button
                 variant="ghost"
-                onClick={handleResetAll}
+                onClick={() => setPendingAction("reset")}
                 className="w-full justify-start rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50"
               >
                 Set Semula Semua Data Pelayar

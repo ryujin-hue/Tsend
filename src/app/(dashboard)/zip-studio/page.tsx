@@ -19,6 +19,8 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { getStoredBotToken } from "@/lib/client-token";
@@ -67,23 +69,7 @@ function SnakeArcade({ active }: { active: boolean }) {
     setPaused(false);
   };
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const map: Record<string, Point> = {
-        ArrowUp: { x: 0, y: -1 },
-        ArrowDown: { x: 0, y: 1 },
-        ArrowLeft: { x: -1, y: 0 },
-        ArrowRight: { x: 1, y: 0 },
-      };
-      const next = map[event.key];
-      if (next) {
-        event.preventDefault();
-        turn(next.x, next.y);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+
 
   useEffect(() => {
     if (!active || paused || over) return;
@@ -122,8 +108,17 @@ function SnakeArcade({ active }: { active: boolean }) {
     return () => window.clearInterval(timer);
   }, [active, paused, over]);
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const map: Record<string, Point> = {
+      ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+    };
+    const next = map[event.key];
+    if (next) { event.preventDefault(); turn(next.x, next.y); }
+  };
+
   return (
-    <section className="rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 text-white">
+    <section tabIndex={0} onKeyDown={handleKeyDown} className="rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 text-white outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
       <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
         <div className="flex items-center gap-2">
           <Gamepad2 className="h-4 w-4 text-lime-400" />
@@ -397,22 +392,27 @@ export default function ZipStudioPage() {
         </div>
         <label className="block space-y-1.5">
           <span className="text-xs font-medium text-slate-600">Telegram Group</span>
-          <select value={selectedGroupId} onChange={(event) => { setSelectedGroupId(event.target.value); setSelectedTopic("general"); }} disabled={busy} className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm">
-            <option value="">Pilih group...</option>
-            {groups.map((group) => <option key={group.id} value={group.id}>{group.title} ({group.chatId})</option>)}
-          </select>
+          <Select value={selectedGroupId || undefined} onValueChange={(value) => { setSelectedGroupId(value); setSelectedTopic("general"); }} disabled={busy}>
+            <SelectTrigger className="w-full h-11 rounded-xl bg-white text-sm"><SelectValue placeholder="Pilih group..." /></SelectTrigger>
+            <SelectContent>
+              {groups.map((group) => <SelectItem key={group.id} value={group.id}>{group.title} ({group.chatId})</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         {selectedGroup && (
           <>
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Destinasi Topic</span>
-              <select value={selectedTopic} onChange={(event) => setSelectedTopic(event.target.value)} disabled={busy} className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm">
-                <option value="general">General (tanpa Topic khusus)</option>
-                {topics.map((topic) => <option key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</option>)}
-              </select>
+              <Select value={selectedTopic} onValueChange={setSelectedTopic} disabled={busy}>
+                <SelectTrigger className="w-full h-11 rounded-xl bg-white text-sm"><SelectValue placeholder="Pilih Topic" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="general">General (tanpa Topic khusus)</SelectItem>
+                  {topics.map((topic) => <SelectItem key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
-              <input value={topicName} onChange={(event) => setTopicName(event.target.value)} maxLength={128} placeholder="Nama Topic baharu..." disabled={busy} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm" />
+              <Input value={topicName} onChange={(event) => setTopicName(event.target.value)} maxLength={128} placeholder="Nama Topic baharu..." disabled={busy} className="h-11 min-w-0 flex-1 rounded-xl text-sm" />
               <Button onClick={handleCreateTopic} disabled={busy || !topicName.trim()} variant="outline" className="rounded-xl">
                 <Plus className="h-4 w-4 mr-1.5" /> Cipta Topic
               </Button>

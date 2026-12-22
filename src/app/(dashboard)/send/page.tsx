@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -307,8 +308,7 @@ export default function SendPage() {
             <div className="px-4 pt-3">
               <label className="block space-y-1">
                 <span className="text-[11px] font-medium text-slate-500">Tapis mengikut folder</span>
-                <select value={selectedFolder} onChange={(event) => {
-                  const nextFolder = event.target.value;
+                <Select value={selectedFolder} onValueChange={(nextFolder) => {
                   setSelectedFolder(nextFolder);
                   if (nextFolder !== "all") {
                     setSelectedImages(images.filter((image) => {
@@ -316,10 +316,13 @@ export default function SendPage() {
                       return folder === nextFolder || folder.startsWith(nextFolder + "/");
                     }).map((image) => image.id));
                   }
-                }} className="w-full h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs">
-                  <option value="all">Semua folder</option>
-                  {folderOptions.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
-                </select>
+                }}>
+                  <SelectTrigger className="w-full h-9 rounded-xl bg-white text-xs"><SelectValue placeholder="Pilih folder" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua folder</SelectItem>
+                    {folderOptions.map((folder) => <SelectItem key={folder} value={folder}>{folder}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </label>
             </div>
             <div className="p-4">
@@ -495,10 +498,13 @@ export default function SendPage() {
                   {groups.filter((group) => selectedGroups.includes(group.id)).map((group) => (
                     <label key={group.id} className="block space-y-1 rounded-lg border border-slate-200 p-2.5">
                       <span className="text-[11px] font-medium text-slate-700 truncate block">{group.title}</span>
-                      <select value={topicSelections[group.id] || "general"} onChange={(event) => setTopicSelections((current) => ({ ...current, [group.id]: event.target.value }))} className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs">
-                        <option value="general">General (default)</option>
-                        {(topicRegistry[group.id] || []).map((topic) => <option key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</option>)}
-                      </select>
+                      <Select value={topicSelections[group.id] || "general"} onValueChange={(value) => setTopicSelections((current) => ({ ...current, [group.id]: value }))}>
+                        <SelectTrigger className="w-full h-9 rounded-xl bg-white text-xs"><SelectValue placeholder="Pilih Topic" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="general">General (lalai)</SelectItem>
+                          {(topicRegistry[group.id] || []).map((topic) => <SelectItem key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
                     </label>
                   ))}
                 </div>

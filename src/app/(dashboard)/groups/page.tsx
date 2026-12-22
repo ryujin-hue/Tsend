@@ -14,6 +14,7 @@ import {
   Send,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -46,6 +47,7 @@ export default function GroupsPage() {
   const [groups, setGroups] = useState<StoredGroup[]>([]);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  const [groupToDelete, setGroupToDelete] = useState<StoredGroup | null>(null);
 
   // Manual form
   const [title, setTitle] = useState("");
@@ -128,6 +130,15 @@ export default function GroupsPage() {
 
   return (
     <div className="space-y-6">
+      <AlertDialog open={Boolean(groupToDelete)} onOpenChange={(isOpen) => !isOpen && setGroupToDelete(null)}>
+        <AlertDialogContent><AlertDialogHeader>
+          <AlertDialogTitle>Padam group?</AlertDialogTitle>
+          <AlertDialogDescription>Group “{groupToDelete?.title}” akan dibuang daripada storan pelayar ini. Tindakan ini tidak memadam group Telegram.</AlertDialogDescription>
+        </AlertDialogHeader><AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction onClick={() => { if (!groupToDelete) return; deleteGroup(groupToDelete.id); setGroupToDelete(null); reload(); toast.success("Group dipadam"); }} className="bg-rose-600 hover:bg-rose-700 text-white">Padam group</AlertDialogAction>
+        </AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -385,10 +396,7 @@ export default function GroupsPage() {
                   size="sm"
                   variant="ghost"
                   onClick={() => {
-                    if (!confirm(`Padam group "${g.title}"?`)) return;
-                    deleteGroup(g.id);
-                    reload();
-                    toast.success("Group dipadam");
+                    setGroupToDelete(g);
                   }}
                   className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl"
                 >
