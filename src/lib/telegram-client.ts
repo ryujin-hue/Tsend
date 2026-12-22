@@ -1,0 +1,424 @@
+import { BOT_TOKEN_HEADER } from "./client-token";
+import {
+  getImageRecordById,
+  updateImagesStatus,
+  updateJob,
+  type SendJobItem,
+  type SendRecordItem,
+} from "./local-store";
+
+export interface BotInfoResponse {
+  connected: boolean;
+  username?: string;
+  firstName?: string;
+  error?: string;
+}
+
+export interface DetectedChat {
+  chatId: string;
+  name: string;
+  type: string;
+}
+
+interface TelegramApiResult<T> {
+  ok: boolean;
+  result?: T;
+  description?: string;
+  parameters?: {
+    retry_after?: number;
+  };
+}
+
+let proxyAvailable: boolean | null = null;
+
+async function callTelegram<T>(
+  botToken: string,
+  method: string,
+  options: {
+    httpMethod?: "GET" | "POST";
+    query?: string;
+    jsonBody?: Record<string, unknown>;
+    formData?: FormData;
+  } = {}
+): Promise<TelegramApiResult<T>> {
+  const token = botToken.trim();
+  if (!token) {
+    return { ok: false, description: "Telegram Bot Token belum ditetapkan di Settings." };
+  }
+
+  const httpMethod = options.httpMethod ?? "POST";
+  const query = options.query ? `?${options.query}` : "";
+
+  const tryFetch = async (url: string, useHeaderToken: boolean) => {
+    const headers: Record<string, string> = {};
+    if (useHeaderToken) headers[BOT_TOKEN_HEADER] = token;
+
+    let body: BodyInit | undefined;
+    if (httpMethod === "POST") {
+      if (options.formData) {
+        body = options.formData;
+      } else if (options.jsonBody) {
+        headers["Content-Type"] = "application/json";
+        body = JSON.stringify(options.jsonBody);
+      }
+    }
+
+    return fetch(url, { method: httpMethod, headers, body });
+  };
+
+  let res: Response | null = null;
+
+  // Prefer Cloudflare Pages Function proxy when deployed on Cloudflare Pages
+  if (proxyAvailable !== false) {
+    try {
+      const candidate = await tryFetch(`/api/telegram/${method}${query}`, true);
+      if (candidate.status === 404 || candidate.status === 405) {
+        proxyAvailable = false;
+      } else {
+        proxyAvailable = true;
+        res = candidate;
+      }
+    } catch {
+      proxyAvailable = false;
+    }
+  }
+
+  // Fallback directly to Telegram Bot API (supports CORS in browsers & local dev)
+  if (!res) {
+    res = await tryFetch(`https://api.telegram.org/bot${token}/${method}${query}`, false);
+  }
+
+  const data = (await res.json().catch(() => ({
+    ok: false,
+    description: `HTTP ${res.status}`,
+  }))) as TelegramApiResult<T>;
+
+  return data;
+}
+
+export async function verifyBotToken(botToken: string): Promise<BotInfoResponse> {
+  if (!botToken.trim()) return { connected: false };
+  try {
+    const res = await callTelegram<{ username?: string; first_name?: string }>(
+      botToken,
+      "getMe",
+      { httpMethod: "GET" }
+    );
+    if (res.ok && res.result) {
+      return {
+        connected: true,
+        username: res.result.username,
+        firstName: res.result.first_name,
+      };
+    }
+    return { connected: false, error: res.description || "Token tidak sah" };
+  } catch (err) {
+    return {
+      connected: false,
+      error: err instanceof Error ? err.message : "Gagal menyemak token",
+    };
+  }
+}
+
+export async function fetchRecentChats(botToken: string): Promise<DetectedChat[]> {
+  const res = await callTelegram<
+    Array<{
+      message?: { chat?: { id: number; title?: string; username?: string; first_name?: string; type: string } };
+      channel_post?: { chat?: { id: number; title?: string; username?: string; first_name?: string; type: string } };
+      my_chat_member?: { chat?: { id: number; title?: string; username?: string; first_name?: string; type: string } };
+    }>
+  >(botToken, "getUpdates", { httpMethod: "GET", query: "limit=100&timeout=0" });
+
+  if (!res.ok || !Array.isArray(res.result)) {
+    throw new Error(res.description || "Gagal mengambil senarai chat");
+  }
+
+  const map = new Map<string, DetectedChat>();
+  for (const update of res.result) {
+    const chat =
+      update.message?.chat ||
+      update.channel_post?.chat ||
+      update.my_chat_member?.chat;
+    if (chat) {
+      const id = String(chat.id);
+      map.set(id, {
+        chatId: id,
+        name: chat.title || chat.username || chat.first_name || "Unknown",
+        type: chat.type,
+      });
+    }
+  }
+  return Array.from(map.values());
+}
+
+export async function sendTestMessage(botToken: string, chatId: string): Promise<void> {
+  const res = await callTelegram(botToken, "sendMessage", {
+    httpMethod: "POST",
+    jsonBody: {
+      chat_id: chatId,
+      text: "Connection Test: Tsend berjaya disambungkan ke group/channel ini.",
+    },
+  });
+  if (!res.ok) {
+    throw new Error(res.description || "Gagal menghantar mesej ujian");
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function executeSendJob(
+  initialJob: SendJobItem,
+  botToken: string,
+  options: {
+    shouldCancel: () => boolean;
+    onUpdate: (job: SendJobItem, logLine?: { msg: string; status: "sent" | "failed" | "info"; time: string }) => void;
+    onlyFailed?: boolean;
+  }
+): Promise<SendJobItem> {
+  const job: SendJobItem = {
+    ...initialJob,
+    status: "processing",
+    startedAt: new Date().toISOString(),
+    records: initialJob.records.map((r) => ({ ...r })),
+  };
+
+  if (options.onlyFailed) {
+    for (const r of job.records) {
+      if (r.status === "failed") {
+        r.status = "pending";
+        r.errorMessage = null;
+      }
+    }
+    job.failedSends = 0;
+  }
+
+  updateJob(job);
+  options.onUpdate({ ...job }, { msg: `Memulakan penghantaran (${job.records.filter(r => r.status === "pending").length} item)...`, status: "info", time: new Date().toLocaleTimeString() });
+
+  const recalcCounts = () => {
+    job.completedSends = job.records.filter((r) => r.status === "sent").length;
+    job.failedSends = job.records.filter((r) => r.status === "failed").length;
+  };
+
+  const pendingRecords = job.records.filter((r) => r.status === "pending");
+
+  if (job.sendAsAlbum && pendingRecords.length > 1) {
+    // Group by target chat
+    const byGroup = new Map<string, SendRecordItem[]>();
+    for (const rec of pendingRecords) {
+      const list = byGroup.get(rec.groupId) ?? [];
+      list.push(rec);
+      byGroup.set(rec.groupId, list);
+    }
+
+    for (const [, groupRecords] of byGroup) {
+      if (options.shouldCancel()) break;
+      const batchSize = Math.min(Math.max(2, job.albumSize), 10);
+
+      for (let i = 0; i < groupRecords.length; i += batchSize) {
+        if (options.shouldCancel()) break;
+        const batch = groupRecords.slice(i, i + batchSize);
+
+        // If only 1 item left in batch, send as single photo
+        if (batch.length === 1) {
+          await sendSingleRecord(batch[0]);
+          if (i + batchSize < groupRecords.length && !options.shouldCancel()) {
+            await sleep(job.delayMs);
+          }
+          continue;
+        }
+
+        try {
+          const formData = new FormData();
+          formData.append("chat_id", batch[0].groupChatId);
+          const media = [];
+
+          for (let idx = 0; idx < batch.length; idx++) {
+            const rec = batch[idx];
+            const img = await getImageRecordById(rec.imageId);
+            if (!img) {
+              throw new Error(`Gambar "${rec.imageName}" tidak dijumpai dalam pelayar.`);
+            }
+            const fieldName = `file${idx}`;
+            formData.append(fieldName, img.blob, img.fileName);
+            const itemCaption =
+              idx === 0 ? job.caption || img.caption || undefined : undefined;
+            media.push({
+              type: "photo",
+              media: `attach://${fieldName}`,
+              ...(itemCaption ? { caption: itemCaption, parse_mode: "HTML" } : {}),
+            });
+          }
+
+          formData.append("media", JSON.stringify(media));
+          const res = await callTelegram<Array<{ message_id: number }>>(
+            botToken,
+            "sendMediaGroup",
+            { httpMethod: "POST", formData }
+          );
+
+          if (!res.ok) {
+            if (res.parameters?.retry_after) {
+              await sleep(res.parameters.retry_after * 1000);
+            }
+            throw new Error(res.description || "Gagal menghantar album");
+          }
+
+          const now = new Date().toISOString();
+          batch.forEach((rec, idx) => {
+            rec.status = "sent";
+            rec.sentAt = now;
+            rec.updatedAt = now;
+            rec.errorMessage = null;
+            rec.telegramMsgId = res.result?.[idx]?.message_id
+              ? String(res.result[idx].message_id)
+              : null;
+          });
+          await updateImagesStatus(batch.map((r) => r.imageId), "sent");
+          recalcCounts();
+          updateJob(job);
+          options.onUpdate(
+            { ...job, records: job.records.map((r) => ({ ...r })) },
+            {
+              msg: `Album (${batch.length} gambar) dihantar ke "${batch[0].groupTitle}"`,
+              status: "sent",
+              time: new Date().toLocaleTimeString(),
+            }
+          );
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Ralat tidak diketahui";
+          const now = new Date().toISOString();
+          for (const rec of batch) {
+            rec.status = "failed";
+            rec.errorMessage = message;
+            rec.retryCount += 1;
+            rec.updatedAt = now;
+          }
+          await updateImagesStatus(batch.map((r) => r.imageId), "failed");
+          recalcCounts();
+          updateJob(job);
+          options.onUpdate(
+            { ...job, records: job.records.map((r) => ({ ...r })) },
+            {
+              msg: `Gagal hantar album ke "${batch[0].groupTitle}": ${message}`,
+              status: "failed",
+              time: new Date().toLocaleTimeString(),
+            }
+          );
+        }
+
+        if (!options.shouldCancel()) await sleep(job.delayMs);
+      }
+    }
+  } else {
+    for (const rec of pendingRecords) {
+      if (options.shouldCancel()) break;
+      await sendSingleRecord(rec);
+      if (!options.shouldCancel()) await sleep(job.delayMs);
+    }
+  }
+
+  async function sendSingleRecord(rec: SendRecordItem) {
+    let attempt = 0;
+    let lastError = "";
+    let success = false;
+
+    while (attempt < 2 && !success && !options.shouldCancel()) {
+      attempt++;
+      try {
+        const img = await getImageRecordById(rec.imageId);
+        if (!img) {
+          lastError = `Gambar "${rec.imageName}" tidak dijumpai dalam pelayar.`;
+          break;
+        }
+        const formData = new FormData();
+        formData.append("chat_id", rec.groupChatId);
+        formData.append("photo", img.blob, img.fileName);
+        const caption = job.caption || img.caption || "";
+        if (caption) {
+          formData.append("caption", caption);
+          formData.append("parse_mode", "HTML");
+        }
+
+        const res = await callTelegram<{ message_id: number }>(
+          botToken,
+          "sendPhoto",
+          { httpMethod: "POST", formData }
+        );
+
+        if (!res.ok) {
+          lastError = res.description || "Gagal menghantar gambar";
+          if (res.parameters?.retry_after && attempt < 2) {
+            await sleep(res.parameters.retry_after * 1000);
+            continue;
+          }
+          if (attempt < 2) await sleep(1200);
+          continue;
+        }
+
+        const now = new Date().toISOString();
+        rec.status = "sent";
+        rec.sentAt = now;
+        rec.updatedAt = now;
+        rec.errorMessage = null;
+        rec.telegramMsgId = res.result?.message_id ? String(res.result.message_id) : null;
+        await updateImagesStatus([rec.imageId], "sent");
+        success = true;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : "Ralat rangkaian";
+        if (attempt < 2) await sleep(1200);
+      }
+    }
+
+    if (!success && !options.shouldCancel()) {
+      rec.status = "failed";
+      rec.errorMessage = lastError;
+      rec.retryCount += attempt;
+      rec.updatedAt = new Date().toISOString();
+      await updateImagesStatus([rec.imageId], "failed");
+    }
+
+    recalcCounts();
+    updateJob(job);
+    options.onUpdate(
+      { ...job, records: job.records.map((r) => ({ ...r })) },
+      success
+        ? {
+            msg: `"${rec.imageName}" dihantar ke "${rec.groupTitle}"`,
+            status: "sent",
+            time: new Date().toLocaleTimeString(),
+          }
+        : options.shouldCancel()
+        ? undefined
+        : {
+            msg: `Gagal "${rec.imageName}" → "${rec.groupTitle}": ${lastError}`,
+            status: "failed",
+            time: new Date().toLocaleTimeString(),
+          }
+    );
+  }
+
+  recalcCounts();
+  job.status = options.shouldCancel()
+    ? "cancelled"
+    : job.failedSends === job.totalSends && job.totalSends > 0
+    ? "failed"
+    : "completed";
+  job.completedAt = new Date().toISOString();
+  updateJob(job);
+  options.onUpdate(
+    { ...job, records: job.records.map((r) => ({ ...r })) },
+    {
+      msg:
+        job.status === "cancelled"
+          ? "Penghantaran dibatalkan."
+          : `Selesai: ${job.completedSends} berjaya, ${job.failedSends} gagal.`,
+      status: job.status === "failed" ? "failed" : "info",
+      time: new Date().toLocaleTimeString(),
+    }
+  );
+
+  return job;
+}

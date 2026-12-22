@@ -1,13 +1,24 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
 
-const inter = Inter({ subsets: ["latin"] });
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Tsend",
-  description: "Bulk send images to Telegram groups with your own bot token",
+  title: "Tsend — Telegram Image Sender",
+  description:
+    "Send images and albums to your Telegram groups and channels directly from your browser with your own bot token. No login required.",
 };
 
 export default function RootLayout({
@@ -16,9 +27,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
-        <Toaster richColors position="top-right" />
+    <html lang="ms" className={`${jakarta.variable} ${jetbrainsMono.variable}`}>
+      <body className="font-sans">
+        <Toaster richColors position="top-right" closeButton />
         {children}
       </body>
     </html>

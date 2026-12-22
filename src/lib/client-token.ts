@@ -35,11 +35,13 @@ export function setStoredBotToken(token: string): void {
   } else {
     window.localStorage.removeItem(BOT_TOKEN_STORAGE_KEY);
   }
+  window.dispatchEvent(new Event("tsend:token-updated"));
 }
 
 export function clearStoredBotToken(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(BOT_TOKEN_STORAGE_KEY);
+  window.dispatchEvent(new Event("tsend:token-updated"));
 }
 
 export function getStoredTelegramId(): string {

@@ -1,235 +1,291 @@
 "use client";
 
-export const dynamic = "force-dynamic";
-
 import { useState, useRef } from "react";
+import Link from "next/link";
 import {
   Upload,
   X,
-  FileImage,
   CheckCircle2,
   Loader2,
   AlertCircle,
-  Sparkles,
-  Trash2
+  ArrowRight,
+  ImagePlus,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn, formatFileSize } from "@/lib/utils";
-import { getWorkspaceHeaders } from "@/lib/client-token";
 import { toast } from "sonner";
-import Link from "next/link";
+import { ALLOWED_TYPES, MAX_FILE_SIZE } from "@/lib/config";
+import { addImageFiles } from "@/lib/local-store";
 
-
-interface FileWithStatus {
-    file: File;
-    status: 'pending' | 'uploading' | 'completed' | 'error';
-    progress: number;
-    error?: string;
-    id: string;
+interface QueuedFile {
+  id: string;
+  file: File;
+  preview: string;
+  status: "pending" | "saving" | "completed" | "error";
+  error?: string;
 }
 
 export default function UploadPage() {
-    const [files, setFiles] = useState<FileWithStatus[]>([]);
-    const [isDragging, setIsDragging] = useState(false);
-    const fileInputRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<QueuedFile[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            addFiles(Array.from(e.target.files));
-        }
-    };
+  const enqueueFiles = (incoming: File[]) => {
+    const next: QueuedFile[] = [];
+    for (const file of incoming) {
+      if (!ALLOWED_TYPES.includes(file.type)) {
+        toast.error(`Format tidak disokong: ${file.name}`);
+        continue;
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        toast.error(`Saiz melebihi 10MB: ${file.name}`);
+        continue;
+      }
+      next.push({
+        id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        preview: URL.createObjectURL(file),
+        status: "pending",
+      });
+    }
+    if (next.length) setFiles((prev) => [...prev, ...next]);
+  };
 
-    const addFiles = (newFiles: File[]) => {
-        const mapped = newFiles.map(f => ({
-            file: f,
-            status: 'pending' as const,
-            progress: 0,
-            id: Math.random().toString(36).substring(7)
-        }));
-        setFiles(prev => [...prev, ...mapped]);
-    };
+  const removeFile = (id: string) => {
+    setFiles((prev) => {
+      const target = prev.find((f) => f.id === id);
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((f) => f.id !== id);
+    });
+  };
 
-    const removeFile = (id: string) => {
-        setFiles(prev => prev.filter(f => f.id !== id));
-    };
+  const clearQueue = () => {
+    for (const f of files) URL.revokeObjectURL(f.preview);
+    setFiles([]);
+    setProgress(0);
+  };
 
-    const uploadAll = async () => {
-        const pending = files.filter(f => f.status === 'pending');
-        if (pending.length === 0) return;
+  const handleSaveAll = async () => {
+    const pending = files.filter((f) => f.status === "pending");
+    if (!pending.length) return;
 
-        setFiles(prev => prev.map(f => f.status === 'pending' ? { ...f, status: 'uploading' } : f));
-
-        try {
-            const formData = new FormData();
-            pending.forEach(f => formData.append('files', f.file));
-
-            const res = await fetch('/api/images/upload', {
-                method: 'POST',
-                headers: getWorkspaceHeaders(),
-                body: formData
-            });
-
-            if (!res.ok) throw new Error('Upload failed');
-
-            const data = await res.json();
-            toast.success(`Successfully uploaded ${data.length} images!`);
-
-            setFiles(prev => prev.map(f => {
-                const found = pending.find(p => p.id === f.id);
-                if (found) return { ...f, status: 'completed', progress: 100 };
-                return f;
-            }));
-
-        } catch (err: any) {
-            toast.error(err.message);
-            setFiles(prev => prev.map(f => f.status === 'uploading' ? { ...f, status: 'error', error: err.message } : f));
-        }
-    };
-
-    return (
-        <div className="max-w-5xl mx-auto space-y-10 pb-20">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-                <div>
-                    <h2 className="text-4xl font-black text-slate-900 tracking-tight">Upload Media</h2>
-                    <p className="text-slate-500 font-medium mt-1">Add new images to your marketing library</p>
-                </div>
-                {files.length > 0 && (
-                    <div className="flex gap-3">
-                        <Button variant="outline" onClick={() => setFiles([])} className="rounded-xl font-bold">
-                            Clear List
-                        </Button>
-                        <Button
-                            onClick={uploadAll}
-                            disabled={!files.some(f => f.status === 'pending')}
-                            className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black px-8 rounded-xl shadow-lg shadow-blue-500/20 animate-pulse-glow"
-                        >
-                            Upload All Files
-                        </Button>
-                    </div>
-                )}
-            </div>
-
-            {/* Dropzone */}
-            <div
-                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDragging(false);
-                    if (e.dataTransfer.files) addFiles(Array.from(e.dataTransfer.files));
-                }}
-                onClick={() => fileInputRef.current?.click()}
-                className={cn(
-                    "relative overflow-hidden cursor-pointer border-4 border-dashed rounded-[2.5rem] p-12 transition-all duration-300",
-                    isDragging
-                        ? "border-blue-500 bg-blue-50 shadow-inner"
-                        : "border-slate-200 bg-white hover:border-blue-400 hover:bg-slate-50 shadow-md"
-                )}
-            >
-                <div className="flex flex-col items-center justify-center text-center space-y-6">
-                    <div className={cn(
-                        "p-8 rounded-[2rem] transition-all duration-500",
-                        isDragging ? "bg-blue-600 text-white scale-110 rotate-3 shadow-2xl" : "bg-blue-50 text-blue-600"
-                    )}>
-                        <Upload className="h-12 w-12" />
-                    </div>
-                    <div className="space-y-2">
-                        <h3 className="text-2xl font-black text-slate-800 tracking-tight">
-                            {isDragging ? "Drop images now!" : "Drop images here or click to browse"}
-                        </h3>
-                        <p className="text-slate-500 font-medium max-w-sm leading-relaxed">
-                            JPEG, PNG, GIF and WEBP supported. Maximum file size is 10MB per image.
-                        </p>
-                    </div>
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileSelect}
-                        multiple
-                        accept="image/*"
-                        className="hidden"
-                    />
-                    {!isDragging && (
-                        <div className="flex items-center gap-2 text-blue-600 font-black text-sm px-6 py-2 bg-blue-50 rounded-full border border-blue-100">
-                            <Sparkles className="h-4 w-4" />
-                            Drag and drop up to 50 files
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* File List */}
-            {files.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-fade-in-up">
-                    {files.map((f) => (
-                        <Card key={f.id} className="border-0 shadow-md overflow-hidden hover-lift group">
-                            <CardContent className="p-4 flex items-center gap-4">
-                                <div className="h-16 w-16 rounded-xl bg-slate-100 flex items-center justify-center relative overflow-hidden shrink-0 border border-slate-200">
-                                    <FileImage className="h-8 w-8 text-slate-400" />
-                                    {f.status === 'completed' && (
-                                        <div className="absolute inset-0 bg-emerald-500/20 flex items-center justify-center">
-                                            <CheckCircle2 className="h-8 w-8 text-emerald-600" />
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-black text-slate-800 truncate leading-none mb-1">{f.file.name}</p>
-                                    <p className="text-xs text-slate-500 font-bold">{formatFileSize(f.file.size)}</p>
-                                    {f.status === 'uploading' && (
-                                        <Progress value={f.progress} className="h-1.5 mt-2 bg-blue-100" />
-                                    )}
-                                    {f.status === 'error' && (
-                                        <p className="text-[10px] text-rose-500 font-bold mt-1 flex items-center gap-1">
-                                            <AlertCircle className="h-3 w-3" /> {f.error}
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    {f.status === 'uploading' ? (
-                                        <Loader2 className="h-5 w-5 text-blue-600 animate-spin" />
-                                    ) : (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => removeFile(f.id)}
-                                            className="h-9 w-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                    )}
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            )}
-
-            {/* Success Actions */}
-            {files.some(f => f.status === 'completed') && (
-                <Card className="bg-emerald-600 border-0 shadow-2xl text-white overflow-hidden animate-fade-in-up">
-                    <CardContent className="p-8 flex flex-col md:flex-row items-center justify-between gap-6">
-                        <div className="flex items-center gap-6">
-                            <div className="h-16 w-16 bg-white/20 rounded-[1.5rem] flex items-center justify-center border border-white/20">
-                                <Sparkles className="h-8 w-8 text-white" />
-                            </div>
-                            <div>
-                                <h4 className="text-xl font-black tracking-tight italic">Upload Successful!</h4>
-                                <p className="text-emerald-100 font-medium">Your media is now ready for broadcasting.</p>
-                            </div>
-                        </div>
-                        <div className="flex gap-4 w-full md:w-auto">
-                            <Button asChild className="flex-1 md:flex-none bg-white text-emerald-600 hover:bg-emerald-50 font-black h-12 px-8 rounded-xl">
-                                <Link href="/gallery">View Gallery</Link>
-                            </Button>
-                            <Button asChild variant="outline" className="flex-1 md:flex-none bg-emerald-700/30 border-white/30 text-white hover:bg-white/10 font-black h-12 px-8 rounded-xl">
-                                <Link href="/send">Start Sending</Link>
-                            </Button>
-                        </div>
-                    </CardContent>
-                </Card>
-            )}
-        </div>
+    setUploading(true);
+    setProgress(0);
+    setFiles((prev) =>
+      prev.map((f) => (f.status === "pending" ? { ...f, status: "saving" } : f))
     );
+
+    try {
+      await addImageFiles(
+        pending.map((p) => p.file),
+        (done, total) => {
+          setProgress(Math.round((done / total) * 100));
+        }
+      );
+
+      setFiles((prev) =>
+        prev.map((f) =>
+          pending.some((p) => p.id === f.id) ? { ...f, status: "completed" } : f
+        )
+      );
+      toast.success(`${pending.length} gambar berjaya disimpan dalam pelayar anda!`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal menyimpan gambar";
+      setFiles((prev) =>
+        prev.map((f) =>
+          pending.some((p) => p.id === f.id)
+            ? { ...f, status: "error", error: msg }
+            : f
+        )
+      );
+      toast.error(msg);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const pendingCount = files.filter((f) => f.status === "pending").length;
+  const completedCount = files.filter((f) => f.status === "completed").length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Muat Naik Gambar
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Gambar disimpan terus dalam IndexedDB pelayar anda — pantas, percuma dan peribadi.
+          </p>
+        </div>
+        {completedCount > 0 && (
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline" className="rounded-xl bg-white">
+              <Link href="/gallery">Lihat Gallery</Link>
+            </Button>
+            <Button asChild className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white">
+              <Link href="/send">
+                Hantar Sekarang
+                <ArrowRight className="h-4 w-4 ml-1.5" />
+              </Link>
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Dropzone */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragging(false);
+          enqueueFiles(Array.from(e.dataTransfer.files));
+        }}
+        onClick={() => inputRef.current?.click()}
+        className={cn(
+          "surface-card border-2 border-dashed p-10 sm:p-14 text-center cursor-pointer transition-all",
+          isDragging
+            ? "border-sky-500 bg-sky-50/70"
+            : "border-slate-300 hover:border-sky-400 hover:bg-white"
+        )}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept="image/jpeg,image/png,image/gif,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files) enqueueFiles(Array.from(e.target.files));
+            e.target.value = "";
+          }}
+        />
+        <div className="h-14 w-14 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto mb-4">
+          <ImagePlus className="h-7 w-7" />
+        </div>
+        <h2 className="text-base font-semibold text-slate-900">
+          Seret & lepas gambar di sini, atau klik untuk memilih
+        </h2>
+        <p className="text-xs text-slate-500 mt-1.5">
+          Menyokong JPEG, PNG, GIF & WEBP · Maksimum 10MB setiap fail
+        </p>
+      </div>
+
+      {/* Queue */}
+      {files.length > 0 && (
+        <section className="surface-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Baris Gilir ({files.length} fail)
+              </h2>
+              <p className="text-xs text-slate-500">
+                {pendingCount} menunggu · {completedCount} disimpan
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={clearQueue}
+                disabled={uploading}
+                className="rounded-xl"
+              >
+                <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                Kosongkan
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleSaveAll}
+                disabled={uploading || pendingCount === 0}
+                className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white"
+              >
+                {uploading ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-3.5 w-3.5 mr-1.5" />
+                    Simpan ({pendingCount})
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+
+          {uploading && (
+            <div className="px-5 py-3 bg-sky-50/50 border-b border-sky-100">
+              <div className="flex justify-between text-xs text-sky-800 mb-1.5 font-medium">
+                <span>Memproses thumbnail & menyimpan...</span>
+                <span className="tabular-nums">{progress}%</span>
+              </div>
+              <Progress value={progress} className="h-2" />
+            </div>
+          )}
+
+          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {files.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center gap-3 p-3 rounded-xl border border-slate-200/80 bg-slate-50/40"
+              >
+                <img
+                  src={item.preview}
+                  alt={item.file.name}
+                  className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-slate-900 truncate">
+                    {item.file.name}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                    {formatFileSize(item.file.size)}
+                  </p>
+                  <div className="mt-1">
+                    {item.status === "completed" && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600">
+                        <CheckCircle2 className="h-3 w-3" /> Disimpan
+                      </span>
+                    )}
+                    {item.status === "saving" && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600">
+                        <Loader2 className="h-3 w-3 animate-spin" /> Menyimpan...
+                      </span>
+                    )}
+                    {item.status === "error" && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600">
+                        <AlertCircle className="h-3 w-3" /> Gagal
+                      </span>
+                    )}
+                    {item.status === "pending" && (
+                      <span className="text-[11px] text-slate-400">Menunggu</span>
+                    )}
+                  </div>
+                </div>
+                {item.status !== "saving" && (
+                  <button
+                    onClick={() => removeFile(item.id)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                    aria-label={`Remove ${item.file.name}`}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
 }

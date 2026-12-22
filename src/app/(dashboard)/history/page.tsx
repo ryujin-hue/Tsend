@@ -1,8 +1,6 @@
 "use client";
 
-export const dynamic = "force-dynamic";
-
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   History,
   Search,
@@ -12,331 +10,343 @@ import {
   Clock,
   Eye,
   RotateCcw,
-  Sparkles,
-  BarChart3,
-  Calendar,
-  Layers,
-  Users,
-  Filter,
-  RefreshCw,
-  Ban
+  TrendingUp,
+  Send,
+  Loader2,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
-import { getTelegramHeaders, getWorkspaceHeaders } from "@/lib/client-token";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogTitle
+  DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/components/ui/select";
 import { cn, formatDate } from "@/lib/utils";
 import { toast } from "sonner";
-import { Prisma } from "@prisma/client";
-
-type JobWithRelations = Prisma.SendJobGetPayload<{
-    include: {
-        records: {
-            include: {
-                image: true;
-                group: true;
-            };
-        };
-    };
-}>;
+import { getStoredBotToken } from "@/lib/client-token";
+import {
+  exportJobsCsv,
+  getJobs,
+  type SendJobItem,
+} from "@/lib/local-store";
+import { executeSendJob } from "@/lib/telegram-client";
 
 export default function HistoryPage() {
-    const [jobs, setJobs] = useState<JobWithRelations[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [stats, setStats] = useState({ totalSent: 0, sentToday: 0, successRate: 100 });
+  const [jobs, setJobs] = useState<SendJobItem[]>([]);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [selectedJob, setSelectedJob] = useState<SendJobItem | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
-    // Filters
-    const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState("all");
+  const load = () => setJobs(getJobs());
 
-    const [selectedJob, setSelectedJob] = useState<JobWithRelations | null>(null);
-    const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  useEffect(() => {
+    load();
+  }, []);
 
-    const fetchHistory = async () => {
-        setLoading(true);
-        try {
-            const headers = getWorkspaceHeaders();
-            const [jobsRes, statsRes] = await Promise.all([
-                fetch('/api/history', { headers }),
-                fetch('/api/history/stats', { headers })
-            ]);
-            const jobsData = await jobsRes.json();
-            const statsData = await statsRes.json();
-            setJobs(jobsData.jobs);
-            setStats(statsData);
-        } catch (err) {
-            toast.error("Error loading history");
-        } finally {
-            setLoading(false);
+  const stats = useMemo(() => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    let sent = 0;
+    let failed = 0;
+    let sentToday = 0;
+    for (const job of jobs) {
+      for (const r of job.records) {
+        if (r.status === "sent") {
+          sent++;
+          if (r.sentAt && new Date(r.sentAt) >= startOfToday) sentToday++;
+        } else if (r.status === "failed") {
+          failed++;
         }
+      }
+    }
+    const attempts = sent + failed;
+    return {
+      totalSent: sent,
+      sentToday,
+      successRate: attempts > 0 ? Math.round((sent / attempts) * 100) : 100,
     };
+  }, [jobs]);
 
-    useEffect(() => {
-        fetchHistory();
-    }, []);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return jobs.filter((j) => {
+      const matchSearch =
+        !q ||
+        j.id.toLowerCase().includes(q) ||
+        j.records.some(
+          (r) =>
+            r.groupTitle.toLowerCase().includes(q) ||
+            r.imageName.toLowerCase().includes(q)
+        );
+      const matchStatus = statusFilter === "all" || j.status === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [jobs, search, statusFilter]);
 
-    const viewDetails = async (id: number) => {
-        try {
-            const res = await fetch(`/api/history/${id}`, { headers: getWorkspaceHeaders() });
-            const data = await res.json();
-            setSelectedJob(data);
-            setIsDetailModalOpen(true);
-        } catch (err) {
-            toast.error("Error loading details");
-        }
-    };
+  const handleExport = () => {
+    if (!jobs.length) {
+      toast.info("Tiada rekod untuk dieksport");
+      return;
+    }
+    const csv = exportJobsCsv();
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "tsend-history.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success("Sejarah berjaya dieksport (CSV)");
+  };
 
-    const retryFailed = async (id: number) => {
-        try {
-            const res = await fetch(`/api/send/retry-failed/${id}`, {
-                method: 'POST',
-                headers: getTelegramHeaders(),
-            });
-            if (res.ok) {
-                toast.success("Retry started!");
-                fetchHistory();
-            } else {
-                const data = await res.json().catch(() => ({}));
-                toast.error(data.message || "Retry failed");
-            }
-        } catch (err) {
-            toast.error("Retry failed");
-        }
-    };
+  const handleRetry = async (job: SendJobItem) => {
+    const token = getStoredBotToken();
+    if (!token) {
+      toast.error("Masukkan Telegram Bot Token anda di halaman Settings dahulu.");
+      return;
+    }
+    setRetryingId(job.id);
+    try {
+      await executeSendJob(job, token, {
+        shouldCancel: () => false,
+        onlyFailed: true,
+        onUpdate: (updated) => {
+          load();
+          if (selectedJob?.id === updated.id) setSelectedJob(updated);
+        },
+      });
+      toast.success("Cuba semula selesai");
+    } finally {
+      setRetryingId(null);
+      load();
+    }
+  };
 
-    const exportCSV = async () => {
-        try {
-            const res = await fetch('/api/history/export', { headers: getWorkspaceHeaders() });
-            if (!res.ok) throw new Error('Export failed');
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'history.csv';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(url);
-            toast.success("History exported!");
-        } catch {
-            toast.error("Export failed");
-        }
-    };
+  const badgeTone = (status: string) =>
+    status === "completed" || status === "sent"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      : status === "failed"
+      ? "bg-rose-50 text-rose-700 border-rose-200"
+      : status === "processing"
+      ? "bg-sky-50 text-sky-700 border-sky-200"
+      : "bg-amber-50 text-amber-700 border-amber-200";
 
-    const filteredJobs = useMemo(() => {
-        return jobs.filter(j => {
-            const matchesSearch = j.id.toString().includes(search);
-            const matchesStatus = statusFilter === 'all' || j.status === statusFilter;
-            return matchesSearch && matchesStatus;
-        });
-    }, [jobs, search, statusFilter]);
-
-    return (
-        <div className="max-w-7xl mx-auto space-y-10 pb-20">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-2">
-                <div>
-                    <h2 className="text-4xl font-black text-slate-900 tracking-tight italic">Audit & History</h2>
-                    <p className="text-slate-500 font-medium mt-1">Review your campaign logs and transmission results</p>
-                </div>
-                <div className="flex gap-3">
-                    <Button variant="outline" onClick={exportCSV} className="rounded-xl font-black border-slate-200 hover:bg-slate-100 h-12 px-6">
-                        <Download className="h-4 w-4 mr-2" /> EXPORT ALL
-                    </Button>
-                    <Button variant="ghost" size="icon" onClick={fetchHistory} className="h-12 w-12 rounded-xl border border-slate-200">
-                        <RefreshCw className={cn("h-5 w-5 text-slate-400", loading && "animate-spin")} />
-                    </Button>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                {[
-                    { label: "Total Broadcasts", value: stats.totalSent, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-100" },
-                    { label: "Active Today", value: stats.sentToday, icon: Calendar, color: "text-blue-600", bg: "bg-blue-100" },
-                    { label: "Global Success", value: `${stats.successRate}%`, icon: BarChart3, color: "text-violet-600", bg: "bg-violet-100" }
-                ].map((s, i) => (
-                    <Card key={i} className="border-0 shadow-md hover-lift">
-                        <CardContent className="p-6 flex items-center gap-4">
-                            <div className={cn("p-4 rounded-2xl shadow-lg", s.bg, s.color)}>
-                                <s.icon className="h-8 w-8" />
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest leading-none mb-1">{s.label}</p>
-                                <h4 className="text-3xl font-black text-slate-800 tracking-tighter">{s.value}</h4>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
-
-            {/* Advanced Filters */}
-            <Card className="border-0 shadow-md bg-white/70 backdrop-blur-xl">
-                <CardContent className="p-4 flex flex-col md:flex-row items-center gap-4">
-                    <div className="relative flex-1 w-full group">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
-                        <Input placeholder="Search by Job ID..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-11 h-12 bg-white/50 border-slate-200 rounded-xl" />
-                    </div>
-                    <div className="flex items-center gap-3 w-full md:w-auto">
-                        <Select value={statusFilter} onValueChange={setStatusFilter}>
-                            <SelectTrigger className="h-12 w-[180px] bg-white border-slate-200 rounded-xl font-bold">
-                                <SelectValue placeholder="Status Filter" />
-                            </SelectTrigger>
-                            <SelectContent className="rounded-xl border-slate-100">
-                                <SelectItem value="all">All Campaigns</SelectItem>
-                                <SelectItem value="completed">Completed</SelectItem>
-                                <SelectItem value="processing">Processing</SelectItem>
-                                <SelectItem value="failed">Failed</SelectItem>
-                                <SelectItem value="cancelled">Cancelled</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                </CardContent>
-            </Card>
-
-            <Card className="border-0 shadow-xl overflow-hidden rounded-[2.5rem] bg-white">
-                <div className="overflow-x-auto">
-                    <table className="w-full">
-                        <thead>
-                            <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                                <th className="px-8 py-5 text-left">Launch Time</th>
-                                <th className="px-8 py-5 text-left">Transmission</th>
-                                <th className="px-8 py-5 text-left">Live Status</th>
-                                <th className="px-8 py-5 text-left">Details</th>
-                                <th className="px-8 py-5 text-right">Management</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-50 font-medium">
-                            {loading && filteredJobs.length === 0 ? (
-                                [1, 2, 3].map(i => <tr key={i} className="animate-pulse"><td colSpan={5} className="h-24 bg-slate-50/50" /></tr>)
-                            ) : filteredJobs.length === 0 ? (
-                                <tr><td colSpan={5} className="py-32 text-center text-slate-300 font-bold italic">No records matching your criteria.</td></tr>
-                            ) : filteredJobs.map((job) => (
-                                <tr key={job.id} className="hover:bg-slate-50/50 transition-colors group">
-                                    <td className="px-8 py-6">
-                                        <p className="text-sm font-black text-slate-800 tracking-tight italic">{formatDate(job.createdAt)}</p>
-                                        <p className="text-[10px] font-bold text-slate-400 mt-0.5 font-mono">#{job.id}</p>
-                                    </td>
-                                    <td className="px-8 py-6">
-                                        <div className="w-52 space-y-2">
-                                            <div className="flex justify-between text-[10px] font-black uppercase">
-                                                <span className={cn(job.status === 'completed' ? 'text-emerald-600' : 'text-blue-600')}>
-                                                    {Math.round((job.completedSends / job.totalSends) * 100)}% Reached
-                                                </span>
-                                                <span className="text-slate-400">{job.completedSends}/{job.totalSends}</span>
-                                            </div>
-                                            <Progress value={(job.completedSends / job.totalSends) * 100} className="h-2 bg-slate-100" />
-                                        </div>
-                                    </td>
-                                    <td className="px-8 py-6">
-                                        <Badge className={cn(
-                                            "rounded-full px-4 py-1 text-[10px] font-black uppercase tracking-widest border-0 shadow-sm",
-                                            job.status === 'completed' ? 'bg-emerald-100 text-emerald-700' :
-                                            job.status === 'processing' ? 'bg-blue-100 text-blue-700 animate-pulse' :
-                                            job.status === 'failed' ? 'bg-rose-100 text-rose-700' :
-                                            job.status === 'cancelled' ? 'bg-slate-100 text-slate-600' :
-                                            'bg-amber-100 text-amber-700'
-                                        )}>
-                                            {job.status}
-                                        </Badge>
-                                    </td>
-                                    <td className="px-8 py-6">
-                                        <div className="flex items-center gap-3 text-slate-500 font-black text-[10px] uppercase">
-                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-100 group-hover:bg-white transition-colors">
-                                                <Layers className="h-3 w-3 text-blue-400" /> {job.sendAsAlbum ? "Album" : "Single"}
-                                            </div>
-                                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-100 group-hover:bg-white transition-colors">
-                                                <Users className="h-3 w-3 text-violet-400" /> {job.totalSends} Hits
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td className="px-8 py-6 text-right">
-                                        <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <Button variant="outline" size="sm" onClick={() => viewDetails(job.id)} className="h-10 rounded-xl font-black text-[10px] uppercase tracking-tighter border-slate-200 hover:bg-blue-50 hover:text-blue-600">
-                                                <Eye className="h-4 w-4 mr-2" /> LOGS
-                                            </Button>
-                                            {job.failedSends > 0 && (
-                                                <Button variant="outline" size="sm" onClick={() => retryFailed(job.id)} className="h-10 rounded-xl font-black text-[10px] uppercase tracking-tighter border-emerald-200 text-emerald-600 hover:bg-emerald-50">
-                                                    <RotateCcw className="h-4 w-4 mr-2" /> RETRY
-                                                </Button>
-                                            )}
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </Card>
-
-            <Dialog open={isDetailModalOpen} onOpenChange={setIsDetailModalOpen}>
-                <DialogContent className="max-w-4xl rounded-[3rem] p-0 overflow-hidden border-0 shadow-2xl bg-white">
-                    <div className="bg-slate-900 p-10 text-white relative">
-                        <DialogHeader>
-                            <DialogTitle className="text-3xl font-black italic tracking-tighter">Campaign Log Explorer</DialogTitle>
-                            <p className="text-slate-400 font-bold uppercase tracking-widest text-xs mt-2">Real-time status tracking for individual transmissions</p>
-                        </DialogHeader>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mt-10">
-                            {[
-                                { l: "Broadcast Hits", v: selectedJob?.totalSends, c: "text-white" },
-                                { l: "Success", v: selectedJob?.completedSends, c: "text-emerald-400" },
-                                { l: "Faulty", v: selectedJob?.failedSends, c: "text-rose-400" },
-                                { l: "Interval", v: `${selectedJob?.delayMs}ms`, c: "text-blue-400" }
-                            ].map((x, i) => (
-                                <div key={i} className="p-5 rounded-3xl bg-white/5 border border-white/10 backdrop-blur-sm">
-                                    <p className="text-[10px] font-black uppercase text-slate-500 mb-2">{x.l}</p>
-                                    <p className={cn("text-2xl font-black tracking-tight", x.c)}>{x.v}</p>
-                                </div>
-                            ))}
-                        </div>
-                        <Sparkles className="absolute top-10 right-10 h-12 w-12 text-blue-500/20" />
-                    </div>
-
-                    <div className="p-10 max-h-[450px] overflow-y-auto scrollbar-thin space-y-4">
-                        <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.2em] mb-6">Transmission Records</h4>
-                        <div className="grid grid-cols-1 gap-3">
-                            {selectedJob?.records.map((rec, i: number) => (
-                                <div key={i} className="flex items-center gap-5 p-5 rounded-[2rem] bg-slate-50 border border-slate-100 hover:bg-white hover:shadow-xl hover:-translate-y-1 transition-all group">
-                                    <div className="h-12 w-12 rounded-2xl overflow-hidden shrink-0 shadow-md group-hover:rotate-3 transition-transform">
-                                        <img src={rec.image.thumbnailPath || rec.image.filePath} className="h-full w-full object-cover" />
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <h5 className="text-sm font-black text-slate-800 truncate italic">{rec.group.title}</h5>
-                                        <p className="text-[10px] font-bold text-slate-400 font-mono mt-1">{rec.group.chatId}</p>
-                                    </div>
-                                    <div className="text-right space-y-1">
-                                        <Badge className={cn(
-                                            "rounded-full px-4 py-1 text-[9px] font-black uppercase tracking-tighter border-0 shadow-sm",
-                                            rec.status === 'sent' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'
-                                        )}>
-                                            {rec.status}
-                                        </Badge>
-                                        {rec.errorMessage && <p className="text-[9px] text-rose-500 font-bold truncate max-w-[200px] italic">{rec.errorMessage}</p>}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="p-10 pt-0 flex justify-end">
-                        <Button onClick={() => setIsDetailModalOpen(false)} className="rounded-2xl font-black bg-slate-900 text-white px-10 h-14 shadow-xl hover:bg-slate-800 transition-all uppercase tracking-widest text-xs">
-                            Exit Explorer
-                        </Button>
-                    </div>
-                </DialogContent>
-            </Dialog>
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Sejarah Penghantaran
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Semua rekod penghantaran disimpan peribadi dalam pelayar anda.
+          </p>
         </div>
-    );
+        <Button onClick={handleExport} variant="outline" className="rounded-xl bg-white">
+          <Download className="h-4 w-4 mr-1.5" />
+          Eksport CSV
+        </Button>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {[
+          { label: "Jumlah Berjaya", value: stats.totalSent, icon: CheckCircle2, tint: "bg-emerald-50 text-emerald-600" },
+          { label: "Dihantar Hari Ini", value: stats.sentToday, icon: Send, tint: "bg-sky-50 text-sky-600" },
+          { label: "Kadar Berjaya", value: `${stats.successRate}%`, icon: TrendingUp, tint: "bg-indigo-50 text-indigo-600" },
+        ].map((card) => (
+          <div key={card.label} className="surface-card p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">{card.label}</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{card.value}</p>
+            </div>
+            <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center", card.tint)}>
+              <card.icon className="h-5 w-5" />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Filter */}
+      <div className="surface-card p-3 flex flex-col sm:flex-row gap-2.5">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Input
+            placeholder="Cari group, gambar atau ID..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9 rounded-xl bg-slate-50 border-slate-200/80"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {["all", "completed", "failed", "cancelled"].map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors",
+                statusFilter === st
+                  ? "bg-slate-900 text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              )}
+            >
+              {st === "all" ? "Semua" : st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Jobs Table */}
+      <section className="surface-card overflow-hidden">
+        {filtered.length === 0 ? (
+          <div className="py-16 px-6 text-center">
+            <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+              <History className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-semibold text-slate-900">Tiada rekod sejarah</p>
+            <p className="text-xs text-slate-500 mt-1">
+              Penghantaran yang anda buat akan dipaparkan di sini.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-100 text-xs text-slate-500 font-medium">
+                <tr>
+                  <th className="text-left px-5 py-3">Tarikh</th>
+                  <th className="text-left px-5 py-3">Mod</th>
+                  <th className="text-left px-5 py-3">Kemajuan</th>
+                  <th className="text-left px-5 py-3">Status</th>
+                  <th className="text-right px-5 py-3">Tindakan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((job) => {
+                  const pct = job.totalSends
+                    ? Math.round((job.completedSends / job.totalSends) * 100)
+                    : 0;
+                  return (
+                    <tr key={job.id} className="hover:bg-slate-50/60">
+                      <td className="px-5 py-3.5 whitespace-nowrap">
+                        <p className="font-medium text-slate-900">
+                          {formatDate(new Date(job.createdAt))}
+                        </p>
+                        <p className="text-[11px] text-slate-400 font-mono truncate max-w-[160px]">
+                          {job.id}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-600">
+                        {job.sendAsAlbum ? `Album (${job.albumSize})` : "Individu"}
+                      </td>
+                      <td className="px-5 py-3.5 min-w-[180px]">
+                        <div className="flex justify-between text-[11px] text-slate-500 mb-1 tabular-nums">
+                          <span>
+                            {job.completedSends}/{job.totalSends} berjaya
+                          </span>
+                          {job.failedSends > 0 && (
+                            <span className="text-rose-600 font-medium">
+                              {job.failedSends} gagal
+                            </span>
+                          )}
+                        </div>
+                        <Progress value={pct} className="h-1.5" />
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap">
+                        <Badge variant="outline" className={cn("text-[11px] capitalize", badgeTone(job.status))}>
+                          {job.status}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {job.failedSends > 0 && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={retryingId === job.id}
+                              onClick={() => handleRetry(job)}
+                              className="h-8 rounded-lg text-xs"
+                            >
+                              {retryingId === job.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                              )}
+                              Cuba Semula
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setSelectedJob(job)}
+                            className="h-8 rounded-lg text-xs"
+                          >
+                            <Eye className="h-3.5 w-3.5 mr-1" />
+                            Butiran
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Details Modal */}
+      <Dialog open={Boolean(selectedJob)} onOpenChange={(o) => !o && setSelectedJob(null)}>
+        <DialogContent className="max-w-2xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Butiran Penghantaran</DialogTitle>
+          </DialogHeader>
+          {selectedJob && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span className="font-mono bg-slate-100 px-2 py-1 rounded-md text-slate-700">
+                  {selectedJob.id}
+                </span>
+                <span>{formatDate(new Date(selectedJob.createdAt))}</span>
+                <Badge variant="outline" className={cn("capitalize", badgeTone(selectedJob.status))}>
+                  {selectedJob.status}
+                </Badge>
+              </div>
+              <div className="max-h-80 overflow-y-auto scrollbar-thin divide-y divide-slate-100 border border-slate-200/80 rounded-xl">
+                {selectedJob.records.map((r) => (
+                  <div key={r.id} className="px-4 py-3 flex items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate">{r.imageName}</p>
+                      <p className="text-slate-500 truncate mt-0.5">
+                        Ke {r.groupTitle} ({r.groupChatId})
+                      </p>
+                      {r.errorMessage && (
+                        <p className="text-rose-600 mt-1">{r.errorMessage}</p>
+                      )}
+                    </div>
+                    <Badge variant="outline" className={cn("capitalize shrink-0", badgeTone(r.status))}>
+                      {r.status === "sent" ? (
+                        <CheckCircle2 className="h-3 w-3 mr-1" />
+                      ) : r.status === "failed" ? (
+                        <XCircle className="h-3 w-3 mr-1" />
+                      ) : (
+                        <Clock className="h-3 w-3 mr-1" />
+                      )}
+                      {r.status}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }

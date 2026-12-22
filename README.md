@@ -1,28 +1,43 @@
 # Tsend
 
-Web app Next.js + Prisma untuk menghantar gambar ke kumpulan/saluran Telegram **tanpa authentication**, di mana setiap pelayar pengguna mempunyai **ruang kerja (workspace) dan Telegram Bot Token sendiri yang diasingkan sepenuhnya**.
+Aplikasi web Next.js yang sedia untuk di-*deploy* terus ke **Cloudflare Pages** bagi menghantar gambar dan album ke kumpulan/saluran Telegram — **tanpa authentication**, **tanpa pangkalan data**, dan setiap pengguna menggunakan **Telegram Bot Token serta storan pelayar mereka sendiri**.
 
 ## Kredit & Repo Asal
 - **Pemilik asal**: [ryujin-hue](https://github.com/ryujin-hue)
 - **Berdasarkan repositori asal**: [ryujin-hue/TLSEND](https://github.com/ryujin-hue/TLSEND)
 
 ## Ciri-ciri Utama
-- **Tanpa Authentication**: Terus buka papan pemuka tanpa skrin log masuk, kata laluan, atau JWT.
-- **Bot Token Sendiri (Per-Browser)**: Setiap pengguna memasukkan Telegram Bot API Token (dan Telegram ID) mereka sendiri di halaman **Settings**. Token disimpan **hanya dalam `localStorage` pelayar pengguna tersebut** dan dihantar melalui header `x-telegram-bot-token` dalam memori sahaja — **tidak pernah** disimpan dalam pangkalan data atau dikongsi dengan pengguna lain.
-- **Data Diasingkan Mengikut Pelayar (Per-Browser Workspace)**: Setiap pelayar menjana `workspaceId` tanpa nama (`localStorage`, dihantar melalui header `x-workspace-id`). **Groups**, **Images**, **Send History**, **Stats**, dan folder muat naik diasingkan sepenuhnya antara pengguna.
-- **Upload & Gallery**: Muat naik gambar (JPEG, PNG, GIF, WEBP sehingga 10MB) dengan thumbnail automatik.
-- **Pengurusan Group/Channel**: Tambah, uji sambungan (menggunakan bot token pengguna sendiri), dan aktif/nyahaktif kumpulan Telegram.
-- **Send to Groups**: Hantar secara individu atau album dengan tetapan delay dan kapsyen menggunakan bot token pengguna sendiri.
-- **History & Export**: Rekod penghantaran lengkap, retry untuk yang gagal (menggunakan bot token pengguna sendiri), dan eksport CSV mengikut workspace.
+- **Cloudflare Pages Ready**: Dieksport secara statik ke `out/` bersama **Cloudflare Pages Function** (`functions/api/telegram/[method].ts`) sebagai proksi selamat untuk API Telegram.
+- **Tanpa Authentication**: Terus buka dan guna — tiada skrin log masuk, kata laluan, atau JWT.
+- **Bot Token Sendiri (Per-Browser)**: Setiap pengguna memasukkan Telegram Bot API Token mereka sendiri di **Settings**. Token disimpan dalam `localStorage` pelayar masing-masing sahaja dan dihantar melalui header `x-telegram-bot-token` (tidak pernah disimpan/log di pelayan).
+- **Data Diasingkan Sepenuhnya (IndexedDB + localStorage)**:
+  - **Gambar & thumbnail** (dijana dalam pelayar) disimpan dalam **IndexedDB**.
+  - **Groups**, **Send History**, **Settings**, dan **Bot Token** disimpan dalam **`localStorage`**.
+  - Setiap pelayar pengguna diasingkan sepenuhnya daripada pengguna lain.
+- **UI/UX Moden & Responsif**: Reka bentuk cerah & kemas diinspirasikan oleh Telegram, senarai semak persediaan pantas, pratonton modal, penjejakan kemajuan secara langsung, mod album (2–10 gambar), cuba semula bagi yang gagal, dan eksport CSV.
 
-## Persediaan Tempatan
-1. Salin `.env.example` ke `.env` dan isi `DATABASE_URL` PostgreSQL anda.
-2. Jalankan:
-   ```bash
-   npm install
-   npx prisma db push
-   npm run dev
-   ```
-3. Buka `http://localhost:3000`, pergi ke **Settings**, dan masukkan **Bot API Token** anda sendiri.
+## Cara Deploy ke Cloudflare Pages
+1. Log masuk ke **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**.
+2. Pilih repositori **`ryujin-hue/Tsend`** (branch `main`).
+3. Tetapkan konfigurasi binaan:
+   - **Framework preset**: `Next.js (Static HTML Export)` (atau `None`)
+   - **Build command**: `npm run build`
+   - **Build output directory**: `out`
+   - **Environment variables**: **Tidak diperlukan** (tiada `DATABASE_URL` atau rahsia pelayan!)
+4. Klik **Save and Deploy**.
 
-> Nota: Pastikan pangkalan data anda disegerakkan dengan `prisma/schema.prisma` terkini melalui `npx prisma db push` (model `User` kini menggunakan `workspaceId` tanpa medan `password`, `botToken`, atau `telegramId`).
+Cloudflare Pages akan mengaktifkan fungsi proksi `functions/api/telegram/[method].ts` secara automatik bersama folder `out/`.
+
+### Deploy melalui Wrangler CLI (pilihan)
+```bash
+npm install
+npm run build
+npx wrangler pages deploy out --project-name tsend
+```
+
+## Pembangunan Tempatan
+```bash
+npm install
+npm run dev
+```
+Buka `http://localhost:3000`, pergi ke **Settings**, dan masukkan **Bot API Token** anda sendiri (dapatkan daripada `@BotFather`). Apabila dijalankan tanpa Cloudflare Pages Functions, aplikasi akan memanggil Telegram Bot API secara terus melalui CORS.

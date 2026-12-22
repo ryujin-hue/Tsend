@@ -4,11 +4,11 @@ import { Loader2 } from "lucide-react";
 
 export default function DashboardLoading() {
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-      <div className="bg-white p-6 rounded-[2rem] shadow-xl shadow-blue-500/10 animate-scale-in">
-        <Loader2 className="h-12 w-12 text-blue-600 animate-spin" />
+    <div className="flex flex-col items-center justify-center min-h-[50vh] gap-3">
+      <div className="h-11 w-11 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-center">
+        <Loader2 className="h-5 w-5 text-sky-600 animate-spin" />
       </div>
-      <p className="text-slate-400 font-black uppercase tracking-widest text-xs animate-pulse">Initializing Platform...</p>
+      <p className="text-xs font-medium text-slate-500">Memuatkan...</p>
     </div>
   );
 }

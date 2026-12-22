@@ -1,29 +1,22 @@
 "use client";
 
-export const dynamic = "force-dynamic";
-
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Users,
   Plus,
   Search,
   CheckCircle2,
-  X,
-  MoreVertical,
-  ShieldCheck,
-  AlertCircle,
+  XCircle,
   Trash2,
-  ExternalLink,
-  Loader2,
   RefreshCw,
-  Zap,
-  Sparkles
+  Loader2,
+  Megaphone,
+  Send,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { getTelegramHeaders, getWorkspaceHeaders } from "@/lib/client-token";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -31,291 +24,381 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  DialogFooter
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-
+import { getStoredBotToken } from "@/lib/client-token";
+import {
+  addGroup,
+  deleteGroup,
+  getGroups,
+  toggleGroup,
+  updateGroupTestStatus,
+  type StoredGroup,
+} from "@/lib/local-store";
+import {
+  fetchRecentChats,
+  sendTestMessage,
+  type DetectedChat,
+} from "@/lib/telegram-client";
 
 export default function GroupsPage() {
-    const [groups, setGroups] = useState<any[]>([]);
-    const [recentChats, setRecentChats] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [loadingChats, setLoadingChats] = useState(false);
-    const [search, setSearch] = useState("");
+  const [groups, setGroups] = useState<StoredGroup[]>([]);
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
 
-    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-    const [title, setTitle] = useState("");
-    const [chatId, setChatId] = useState("");
-    const [type, setType] = useState("group");
-    const [submitting, setSubmitting] = useState(false);
+  // Manual form
+  const [title, setTitle] = useState("");
+  const [chatId, setChatId] = useState("");
+  const [type, setType] = useState("group");
 
-    const fetchGroups = async () => {
-        setLoading(true);
-        try {
-            const res = await fetch('/api/groups', { headers: getWorkspaceHeaders() });
-            const data = await res.json();
-            setGroups(data);
-        } catch (err) {
-            toast.error("Error fetching groups");
-        } finally {
-            setLoading(false);
-        }
-    };
+  // Auto-detect
+  const [loadingChats, setLoadingChats] = useState(false);
+  const [recentChats, setRecentChats] = useState<DetectedChat[]>([]);
+  const [testingId, setTestingId] = useState<string | null>(null);
 
-    const fetchRecentChats = async () => {
-        setLoadingChats(true);
-        try {
-            const res = await fetch('/api/groups/recent-chats', {
-                headers: getTelegramHeaders(),
-            });
-            const data = await res.json();
-            if (res.ok) {
-                setRecentChats(data.chats);
-                if (data.chats.length === 0) toast.info("No recent interactions found for this bot.");
-            } else {
-                throw new Error(data.message);
-            }
-        } catch (err: any) {
-            toast.error(`Fetch failed: ${err.message}`);
-        } finally {
-            setLoadingChats(false);
-        }
-    };
+  const reload = () => setGroups(getGroups());
 
-    useEffect(() => {
-        fetchGroups();
-    }, []);
+  useEffect(() => {
+    reload();
+  }, []);
 
-    const addGroup = async (t: string, cid: string, ty: string) => {
-        setSubmitting(true);
-        try {
-            const res = await fetch('/api/groups', {
-                method: 'POST',
-                headers: getWorkspaceHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ title: t, chatId: cid, type: ty })
-            });
-            if (res.ok) {
-                toast.success(`Group "${t}" added!`);
-                setTitle(""); setChatId(""); setType("group");
-                setIsAddModalOpen(false);
-                fetchGroups();
-            }
-        } catch (err) {
-            toast.error("Add failed");
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    const toggleGroup = async (id: number) => {
-        try {
-            await fetch(`/api/groups/${id}/toggle`, { method: 'PATCH', headers: getWorkspaceHeaders() });
-            fetchGroups();
-        } catch (err) {
-            toast.error("Toggle failed");
-        }
-    };
-
-    const deleteGroup = async (id: number) => {
-        if (!confirm("Are you sure?")) return;
-        try {
-            await fetch(`/api/groups/${id}`, { method: 'DELETE', headers: getWorkspaceHeaders() });
-            toast.success("Group deleted");
-            fetchGroups();
-        } catch (err) {
-            toast.error("Delete failed");
-        }
-    };
-
-    const testConnection = async (id: number) => {
-        toast.promise(
-            fetch(`/api/groups/${id}/test`, {
-                method: 'POST',
-                headers: getTelegramHeaders(),
-            }).then(async r => {
-                if (!r.ok) throw new Error((await r.json()).message);
-                return r.json();
-            }),
-            {
-                loading: 'Sending test message...',
-                success: 'Connection successful!',
-                error: (err) => `Test failed: ${err.message}`
-            }
-        );
-        setTimeout(fetchGroups, 2000);
-    };
-
-    const filtered = groups.filter(g => g.title.toLowerCase().includes(search.toLowerCase()) || g.chatId.includes(search));
-
-    return (
-        <div className="max-w-6xl mx-auto space-y-10 pb-20">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-                <div>
-                    <h2 className="text-4xl font-black text-slate-900 tracking-tight italic">Targeting Center</h2>
-                    <p className="text-slate-500 font-medium mt-1">Manage where your broadcasts will land</p>
-                </div>
-                <div className="flex gap-3">
-                    <Button
-                        onClick={() => setIsAddModalOpen(true)}
-                        className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black px-8 rounded-xl shadow-lg shadow-blue-500/20"
-                    >
-                        <Plus className="h-5 w-5 mr-2" /> Add Target
-                    </Button>
-                </div>
-            </div>
-
-            <Card className="border-0 shadow-md bg-white/70 backdrop-blur-xl">
-                <CardContent className="p-4 flex items-center gap-4">
-                    <div className="relative flex-1 group">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
-                        <Input
-                            placeholder="Search by title or Chat ID..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="pl-11 h-12 bg-white/50 border-slate-200 rounded-xl focus:ring-blue-100"
-                        />
-                    </div>
-                    <Button variant="ghost" size="icon" onClick={fetchGroups} className="h-12 w-12 rounded-xl border border-slate-200">
-                        <RefreshCw className={cn("h-5 w-5 text-slate-400", loading && "animate-spin")} />
-                    </Button>
-                </CardContent>
-            </Card>
-
-            {loading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 animate-pulse">
-                    {[1, 2, 3].map(i => <div key={i} className="h-64 bg-slate-200 rounded-[2.5rem]" />)}
-                </div>
-            ) : filtered.length === 0 ? (
-                <div className="py-24 text-center">
-                    <div className="bg-slate-100 h-24 w-24 rounded-[2rem] flex items-center justify-center mx-auto mb-6">
-                        <Users className="h-12 w-12 text-slate-300" />
-                    </div>
-                    <h3 className="text-2xl font-black text-slate-800">No groups configured</h3>
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                    {filtered.map((g) => (
-                        <Card key={g.id} className="border-0 shadow-xl rounded-[2.5rem] overflow-hidden group hover-lift bg-white">
-                            <CardHeader className="p-8 pb-0 flex flex-row items-start justify-between">
-                                <div className={cn(
-                                    "p-4 rounded-2xl shadow-lg transition-all duration-500 group-hover:scale-110",
-                                    g.type === 'channel' ? "bg-blue-100 text-blue-600 shadow-blue-100" : "bg-emerald-100 text-emerald-600 shadow-emerald-100"
-                                )}>
-                                    {g.type === 'channel' ? <ExternalLink className="h-8 w-8" /> : <Users className="h-8 w-8" />}
-                                </div>
-                                <div className="flex flex-col items-end gap-3">
-                                    <Switch checked={g.isActive} onCheckedChange={() => toggleGroup(g.id)} className="data-[state=checked]:bg-blue-600" />
-                                    <Badge className={cn("rounded-lg px-2 py-0.5 text-[8px] font-black uppercase tracking-widest border-0", g.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500")}>
-                                        {g.isActive ? "Active" : "Paused"}
-                                    </Badge>
-                                </div>
-                            </CardHeader>
-                            <CardContent className="p-8 space-y-6">
-                                <div>
-                                    <h3 className="text-xl font-black text-slate-800 tracking-tight truncate italic">{g.title}</h3>
-                                    <p className="text-xs font-mono font-bold text-slate-400 mt-1">{g.chatId}</p>
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <Button variant="outline" size="sm" onClick={() => testConnection(g.id)} className="rounded-xl font-bold border-slate-200 hover:bg-blue-50 transition-all gap-2">
-                                        <ShieldCheck className="h-4 w-4" /> Test
-                                    </Button>
-                                    <Button variant="outline" size="sm" onClick={() => deleteGroup(g.id)} className="rounded-xl font-bold border-slate-200 hover:bg-rose-50 hover:text-rose-600 transition-all text-slate-400 gap-2">
-                                        <Trash2 className="h-4 w-4" /> Remove
-                                    </Button>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            )}
-
-            <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
-                <DialogContent className="rounded-[2.5rem] p-0 overflow-hidden border-0 shadow-2xl max-w-2xl">
-                    <Tabs defaultValue="manual" className="w-full">
-                        <div className="bg-gradient-to-br from-blue-600 to-indigo-700 p-8 text-white">
-                            <DialogHeader>
-                                <DialogTitle className="text-3xl font-black italic">Connect New Target</DialogTitle>
-                                <TabsList className="bg-white/10 mt-6 border border-white/20 p-1 h-12 rounded-xl">
-                                    <TabsTrigger value="manual" className="data-[state=active]:bg-white data-[state=active]:text-blue-600 font-bold px-6 rounded-lg transition-all">Manual Entry</TabsTrigger>
-                                    <TabsTrigger value="auto" className="data-[state=active]:bg-white data-[state=active]:text-blue-600 font-bold px-6 rounded-lg transition-all flex gap-2">
-                                        <Zap className="h-4 w-4" /> Auto Detect
-                                    </TabsTrigger>
-                                </TabsList>
-                            </DialogHeader>
-                        </div>
-
-                        <div className="p-8">
-                            <TabsContent value="manual" className="space-y-6 mt-0">
-                                <div className="space-y-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-black uppercase text-slate-400 px-1">Display Title</label>
-                                        <Input placeholder="Marketing Support" value={title} onChange={(e) => setTitle(e.target.value)} className="h-12 rounded-xl bg-slate-50 border-0 font-bold" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-black uppercase text-slate-400 px-1">Numeric Chat ID</label>
-                                        <Input placeholder="-100123456789" value={chatId} onChange={(e) => setChatId(e.target.value)} className="h-12 rounded-xl bg-slate-50 border-0 font-mono font-bold" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-black uppercase text-slate-400 px-1">Type</label>
-                                        <Select value={type} onValueChange={setType}>
-                                            <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-0 font-bold">
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent className="rounded-xl border-slate-100">
-                                                <SelectItem value="group">Group</SelectItem>
-                                                <SelectItem value="channel">Channel</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                </div>
-                                <Button onClick={() => addGroup(title, chatId, type)} disabled={submitting} className="w-full h-14 bg-slate-900 text-white font-black rounded-2xl shadow-xl text-lg mt-4">
-                                    {submitting ? <Loader2 className="animate-spin h-6 w-6" /> : "ADD TARGET"}
-                                </Button>
-                            </TabsContent>
-
-                            <TabsContent value="auto" className="space-y-6 mt-0">
-                                <div className="flex flex-col items-center justify-center py-6">
-                                    <Button onClick={fetchRecentChats} disabled={loadingChats} className={cn("bg-blue-600 hover:bg-blue-700 text-white font-black px-8 rounded-xl h-12 gap-2 transition-all", loadingChats && "opacity-50")}>
-                                        <RefreshCw className={cn("h-5 w-5", loadingChats && "animate-spin")} />
-                                        Scan for Recent Chats
-                                    </Button>
-                                    <p className="text-[10px] text-slate-400 font-bold mt-4 uppercase tracking-widest text-center max-w-sm">
-                                        Bot must have seen a message in the group recently to detect it automatically.
-                                    </p>
-                                </div>
-
-                                <div className="space-y-3 max-h-[300px] overflow-y-auto scrollbar-thin pr-2">
-                                    {recentChats.map((c, i) => (
-                                        <div key={i} className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-300 transition-all group">
-                                            <div className="flex items-center gap-4">
-                                                <div className="h-10 w-10 bg-white rounded-lg flex items-center justify-center font-black text-blue-600 shadow-sm">
-                                                    {c.name.charAt(0).toUpperCase()}
-                                                </div>
-                                                <div>
-                                                    <p className="text-sm font-black text-slate-800 italic truncate max-w-[200px]">{c.name}</p>
-                                                    <p className="text-[10px] font-mono text-slate-400">{c.chatId}</p>
-                                                </div>
-                                            </div>
-                                            <Button size="sm" onClick={() => addGroup(c.name, c.chatId, c.type)} className="bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-tighter px-4 rounded-lg">
-                                                Add Group
-                                            </Button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </TabsContent>
-                        </div>
-                    </Tabs>
-                </DialogContent>
-            </Dialog>
-        </div>
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return groups.filter(
+      (g) => !q || g.title.toLowerCase().includes(q) || g.chatId.includes(q)
     );
+  }, [groups, search]);
+
+  const handleManualAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !chatId.trim()) {
+      toast.error("Sila isi nama dan Chat ID");
+      return;
+    }
+    addGroup({ title, chatId, type });
+    setTitle("");
+    setChatId("");
+    setType("group");
+    setOpen(false);
+    reload();
+    toast.success("Group disimpan");
+  };
+
+  const handleDetectChats = async () => {
+    const token = getStoredBotToken();
+    if (!token) {
+      toast.error("Masukkan Telegram Bot Token anda di halaman Settings dahulu.");
+      return;
+    }
+    setLoadingChats(true);
+    try {
+      const chats = await fetchRecentChats(token);
+      setRecentChats(chats);
+      if (!chats.length) {
+        toast.info("Tiada interaksi terkini. Hantar 1 mesej dalam group dengan bot anda dahulu.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengesan chat");
+    } finally {
+      setLoadingChats(false);
+    }
+  };
+
+  const handleTest = async (group: StoredGroup) => {
+    const token = getStoredBotToken();
+    if (!token) {
+      toast.error("Masukkan Telegram Bot Token anda di halaman Settings dahulu.");
+      return;
+    }
+    setTestingId(group.id);
+    try {
+      await sendTestMessage(token, group.chatId);
+      updateGroupTestStatus(group.id, "success", "Sambungan berjaya");
+      toast.success(`Mesej ujian dihantar ke "${group.title}"`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal menghantar ujian";
+      updateGroupTestStatus(group.id, "failed", msg);
+      toast.error(`Ujian gagal: ${msg}`);
+    } finally {
+      setTestingId(null);
+      reload();
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Groups & Channels
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Senarai sasaran disimpan dalam pelayar anda sahaja. Pastikan bot anda adalah Admin.
+          </p>
+        </div>
+
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger asChild>
+            <Button className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-sm">
+              <Plus className="h-4 w-4 mr-1.5" />
+              Tambah Group
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="rounded-2xl max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Tambah Group / Channel</DialogTitle>
+            </DialogHeader>
+
+            <Tabs defaultValue="manual" className="mt-2">
+              <TabsList className="grid grid-cols-2 w-full rounded-xl">
+                <TabsTrigger value="manual" className="rounded-lg">
+                  Tambah Manual
+                </TabsTrigger>
+                <TabsTrigger value="detect" className="rounded-lg">
+                  Kesan Automatik
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="manual" className="mt-4">
+                <form onSubmit={handleManualAdd} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700">
+                      Nama Group / Channel
+                    </label>
+                    <Input
+                      placeholder="Contoh: Promo Utama"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700">
+                      Chat ID
+                    </label>
+                    <Input
+                      placeholder="Contoh: -1001234567890"
+                      value={chatId}
+                      onChange={(e) => setChatId(e.target.value)}
+                      className="rounded-xl font-mono text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700">
+                      Jenis
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {["group", "channel"].map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setType(item)}
+                          className={cn(
+                            "py-2.5 px-3 rounded-xl border text-sm font-medium capitalize transition-colors",
+                            type === item
+                              ? "border-sky-500 bg-sky-50 text-sky-700"
+                              : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                          )}
+                        >
+                          {item}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    type="submit"
+                    className="w-full rounded-xl bg-sky-600 hover:bg-sky-700 text-white"
+                  >
+                    Simpan Group
+                  </Button>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="detect" className="mt-4 space-y-4">
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+                  Klik butang di bawah untuk mengambil group/channel terkini daripada bot Telegram anda sendiri.
+                </div>
+                <Button
+                  type="button"
+                  onClick={handleDetectChats}
+                  disabled={loadingChats}
+                  variant="outline"
+                  className="w-full rounded-xl"
+                >
+                  {loadingChats ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                  )}
+                  Imbas Chat Terkini
+                </Button>
+
+                {recentChats.length > 0 && (
+                  <div className="max-h-60 overflow-y-auto scrollbar-thin space-y-2 pr-1">
+                    {recentChats.map((chat) => (
+                      <div
+                        key={chat.chatId}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200/80 bg-white"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900 truncate">
+                            {chat.name}
+                          </p>
+                          <p className="text-xs text-slate-500 font-mono">
+                            {chat.chatId} · {chat.type}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            addGroup({
+                              title: chat.name,
+                              chatId: chat.chatId,
+                              type: chat.type === "channel" ? "channel" : "group",
+                            });
+                            reload();
+                            toast.success(`"${chat.name}" ditambah`);
+                          }}
+                          className="rounded-lg bg-sky-600 hover:bg-sky-700 text-white shrink-0"
+                        >
+                          Tambah
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Search */}
+      <div className="surface-card p-3">
+        <div className="relative">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Input
+            placeholder="Cari nama group atau Chat ID..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9 rounded-xl bg-slate-50 border-slate-200/80"
+          />
+        </div>
+      </div>
+
+      {/* List */}
+      {filtered.length === 0 ? (
+        <div className="surface-card py-16 px-6 text-center">
+          <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <Users className="h-5 w-5" />
+          </div>
+          <p className="text-sm font-semibold text-slate-900">Belum ada group</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Tambah secara manual atau kesan automatik menggunakan bot token anda.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filtered.map((g) => (
+            <div
+              key={g.id}
+              className="surface-card p-5 flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div
+                    className={cn(
+                      "h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
+                      g.type === "channel"
+                        ? "bg-indigo-50 text-indigo-600"
+                        : "bg-sky-50 text-sky-600"
+                    )}
+                  >
+                    {g.type === "channel" ? (
+                      <Megaphone className="h-5 w-5" />
+                    ) : (
+                      <Users className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">
+                      {g.title}
+                    </p>
+                    <p className="text-xs font-mono text-slate-500 truncate mt-0.5">
+                      {g.chatId}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-2">
+                      <Badge variant="outline" className="text-[11px] capitalize">
+                        {g.type}
+                      </Badge>
+                      {g.testStatus === "success" && (
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200"
+                        >
+                          <CheckCircle2 className="h-3 w-3 mr-1" /> Disahkan
+                        </Badge>
+                      )}
+                      {g.testStatus === "failed" && (
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] bg-rose-50 text-rose-700 border-rose-200"
+                        >
+                          <XCircle className="h-3 w-3 mr-1" /> Gagal ujian
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <Switch
+                  checked={g.isActive}
+                  onCheckedChange={() => {
+                    toggleGroup(g.id);
+                    reload();
+                  }}
+                />
+              </div>
+
+              {g.testStatus === "failed" && g.testMessage && (
+                <p className="text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">
+                  {g.testMessage}
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleTest(g)}
+                  disabled={testingId === g.id}
+                  className="rounded-xl"
+                >
+                  {testingId === g.id ? (
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5 mr-1.5" />
+                  )}
+                  Uji Sambungan
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    if (!confirm(`Padam group "${g.title}"?`)) return;
+                    deleteGroup(g.id);
+                    reload();
+                    toast.success("Group dipadam");
+                  }}
+                  className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

@@ -1,395 +1,605 @@
 "use client";
 
-export const dynamic = "force-dynamic";
-
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Send,
-  ImageIcon,
+  Image as ImageIcon,
   Users,
   Search,
-  CheckCircle2,
-  X,
-  Clock,
-  Sparkles,
-  Info,
-  ChevronRight,
-  Loader2,
-  AlertCircle,
-  Play,
-  History as HistoryIcon,
-  Trash2,
-  LayoutGrid,
   Check,
+  Clock,
+  AlertCircle,
+  CheckCircle2,
+  XCircle,
   Ban,
-  ArrowRight
+  Loader2,
+  Layers,
+  Bot,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { getStoredBotToken, getTelegramHeaders, getWorkspaceHeaders } from "@/lib/client-token";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn, formatFileSize } from "@/lib/utils";
 import { toast } from "sonner";
-import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import { getStoredBotToken } from "@/lib/client-token";
+import {
+  createJob,
+  getAllImageRecords,
+  getGroups,
+  getPreferences,
+  revokeImageItems,
+  toImageItem,
+  type ImageItem,
+  type SendJobItem,
+  type StoredGroup,
+} from "@/lib/local-store";
+import { executeSendJob } from "@/lib/telegram-client";
 
+interface LogEntry {
+  msg: string;
+  status: "sent" | "failed" | "info";
+  time: string;
+}
 
 export default function SendPage() {
-    const [images, setImages] = useState<any[]>([]);
-    const [groups, setGroups] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+  const [images, setImages] = useState<ImageItem[]>([]);
+  const [groups, setGroups] = useState<StoredGroup[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [hasToken, setHasToken] = useState(false);
 
-    const [selectedImages, setSelectedImages] = useState<number[]>([]);
-    const [selectedGroups, setSelectedGroups] = useState<number[]>([]);
-    const [caption, setCaption] = useState("");
-    const [sendAsAlbum, setSendAsAlbum] = useState(true);
-    const [albumSize, setAlbumSize] = useState(10);
-    const [delay, setDelay] = useState(1000);
+  const [selectedImages, setSelectedImages] = useState<string[]>([]);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const [imgSearch, setImgSearch] = useState("");
+  const [grpSearch, setGrpSearch] = useState("");
 
-    // Status State
-    const [sending, setSending] = useState(false);
-    const [activeJob, setActiveJob] = useState<any>(null);
-    const [showOverlay, setShowOverlay] = useState(false);
-    const [logs, setLogs] = useState<any[]>([]);
-    const scrollRef = useRef<HTMLDivElement>(null);
+  // Settings
+  const [sendAsAlbum, setSendAsAlbum] = useState(true);
+  const [albumSize, setAlbumSize] = useState(10);
+  const [delayMs, setDelayMs] = useState(1200);
+  const [caption, setCaption] = useState("");
 
-    useEffect(() => {
-        async function fetchData() {
-            try {
-                const headers = getWorkspaceHeaders();
-                const [imgRes, grpRes] = await Promise.all([
-                    fetch('/api/images?take=100', { headers }),
-                    fetch('/api/groups', { headers })
-                ]);
-                const imgData = await imgRes.json();
-                const grpData = await grpRes.json();
-                setImages(imgData.images);
-                setGroups(grpData.filter((g: any) => g.isActive));
-            } catch (err) {
-                toast.error("Error loading data");
-            } finally {
-                setLoading(false);
-            }
-        }
-        fetchData();
-    }, []);
+  // Execution state
+  const [sending, setSending] = useState(false);
+  const [activeJob, setActiveJob] = useState<SendJobItem | null>(null);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const cancelRef = useRef(false);
+  const imagesRef = useRef<ImageItem[]>([]);
+  const logEndRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        let interval: any;
-        if (sending && activeJob?.id) {
-            interval = setInterval(async () => {
-                try {
-                    const res = await fetch(`/api/send/status/${activeJob.id}`, { headers: getWorkspaceHeaders() });
-                    const data = await res.json();
-                    setActiveJob(data);
+  useEffect(() => {
+    const prefs = getPreferences();
+    setSendAsAlbum(prefs.sendAsAlbum);
+    setAlbumSize(prefs.albumSize);
+    setDelayMs(prefs.delayMs);
+    setHasToken(Boolean(getStoredBotToken()));
 
-                    // Mock logs for UI based on completedSends increment
-                    if (data.records) {
-                        const newLogs = data.records.slice(0, 10).map((r: any) => ({
-                            msg: `Broadcast to "${r.group.title}": ${r.status.toUpperCase()}`,
-                            status: r.status,
-                            time: new Date(r.updatedAt).toLocaleTimeString()
-                        }));
-                        setLogs(newLogs);
-                    }
-
-                    if (data.status === 'completed' || data.status === 'failed' || data.status === 'cancelled') {
-                        setSending(false);
-                        toast.success(`Job ${data.status}`);
-                    }
-                } catch (err) {
-                    console.error("Polling error", err);
-                }
-            }, 2000);
-        }
-        return () => clearInterval(interval);
-    }, [sending, activeJob?.id]);
-
-    useEffect(() => {
-        if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }, [logs]);
-
-    const handleStart = async () => {
-        if (!selectedImages.length || !selectedGroups.length) return toast.error("Select images and groups");
-        if (!getStoredBotToken()) return toast.error("Please enter your own Telegram Bot Token in Settings first.");
-
-        setSending(true);
-        setShowOverlay(true);
-        setLogs([]);
-        try {
-            const res = await fetch('/api/send', {
-                method: 'POST',
-                headers: getTelegramHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({
-                    imageIds: selectedImages,
-                    groupIds: selectedGroups,
-                    sendAsAlbum,
-                    albumSize,
-                    delayMs: delay,
-                    caption
-                })
-            });
-            const data = await res.json();
-            if (res.ok) {
-                setActiveJob(data);
-                toast.success("Sending job started!");
-            } else {
-                throw new Error(data.message);
-            }
-        } catch (err: any) {
-            toast.error(err.message);
-            setSending(false);
-            setShowOverlay(false);
-        }
+    const load = async () => {
+      try {
+        const recs = await getAllImageRecords();
+        revokeImageItems(imagesRef.current);
+        const mapped = recs.map(toImageItem);
+        imagesRef.current = mapped;
+        setImages(mapped);
+        setGroups(getGroups().filter((g) => g.isActive));
+      } finally {
+        setLoading(false);
+      }
     };
+    load();
+    return () => revokeImageItems(imagesRef.current);
+  }, []);
 
-    const cancelJob = async () => {
-        if (!activeJob?.id) return;
-        try {
-            await fetch(`/api/send/cancel/${activeJob.id}`, { method: 'POST', headers: getWorkspaceHeaders() });
-            toast.info("Cancellation requested");
-        } catch (err) {
-            toast.error("Cancel failed");
-        }
-    };
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [logs]);
 
-    const [imgSearch, setImgSearch] = useState("");
-    const [grpSearch, setGrpSearch] = useState("");
-    const filteredImages = useMemo(() => images.filter(i => i.fileName.toLowerCase().includes(imgSearch.toLowerCase())), [images, imgSearch]);
-    const filteredGroups = useMemo(() => groups.filter(g => g.title.toLowerCase().includes(grpSearch.toLowerCase()) || g.chatId.includes(grpSearch)), [groups, grpSearch]);
+  const filteredImages = useMemo(() => {
+    const q = imgSearch.trim().toLowerCase();
+    return images.filter((i) => !q || i.fileName.toLowerCase().includes(q));
+  }, [images, imgSearch]);
 
-    return (
-        <div className="max-w-[1600px] mx-auto space-y-10 pb-40 relative">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-4">
-                <div>
-                    <h2 className="text-4xl font-black text-slate-900 tracking-tight italic">Campaign Creator</h2>
-                    <p className="text-slate-500 font-medium mt-1">Configure and blast your content across Telegram</p>
-                </div>
-                <div className="flex gap-4">
-                    <div className="flex items-center gap-6 px-6 py-3 bg-white shadow-md rounded-[1.5rem] border border-slate-100">
-                        <div className="text-center">
-                            <p className="text-[10px] font-black uppercase text-slate-400">Targeting</p>
-                            <p className="text-lg font-black text-blue-600 leading-none">{selectedGroups.length} Groups</p>
-                        </div>
-                        <div className="w-px h-8 bg-slate-100" />
-                        <div className="text-center">
-                            <p className="text-[10px] font-black uppercase text-slate-400">Broadcasting</p>
-                            <p className="text-lg font-black text-violet-600 leading-none">{selectedImages.length} Images</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-                <div className="lg:col-span-7 space-y-6">
-                    <Card className="border-0 shadow-2xl rounded-[2.5rem] overflow-hidden bg-white/70 backdrop-blur-xl h-[700px] flex flex-col">
-                        <CardHeader className="bg-white border-b border-slate-100 p-8">
-                            <div className="flex items-center justify-between mb-4">
-                                <CardTitle className="text-2xl font-black text-slate-800 flex items-center gap-3 italic">
-                                    <ImageIcon className="h-6 w-6 text-blue-600" /> Choose Media
-                                </CardTitle>
-                                <Button variant="ghost" size="sm" onClick={() => setSelectedImages(selectedImages.length === images.length ? [] : images.map(i => i.id))} className="font-black text-xs text-blue-600 uppercase tracking-widest hover:bg-blue-50">
-                                    {selectedImages.length === images.length ? "Deselect All" : "Select All"}
-                                </Button>
-                            </div>
-                            <div className="relative group">
-                                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                                <Input placeholder="Filter by filename..." value={imgSearch} onChange={(e) => setImgSearch(e.target.value)} className="pl-11 h-12 bg-slate-50 border-0 rounded-2xl focus:ring-blue-100" />
-                            </div>
-                        </CardHeader>
-                        <CardContent className="flex-1 overflow-hidden p-0">
-                            <ScrollArea className="h-full p-8">
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                                    {filteredImages.map(img => {
-                                        const active = selectedImages.includes(img.id);
-                                        return (
-                                            <div key={img.id} onClick={() => setSelectedImages(prev => active ? prev.filter(i => i !== img.id) : [...prev, img.id])} className={cn("relative aspect-square rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 group shadow-md", active ? "ring-4 ring-blue-600 scale-95 shadow-xl" : "hover:scale-105")}>
-                                                <img src={img.thumbnailPath || img.filePath} className="h-full w-full object-cover" />
-                                                <div className={cn("absolute inset-0 bg-blue-600/20 flex items-center justify-center opacity-0 transition-opacity duration-300", active && "opacity-100")}>
-                                                    <div className="bg-blue-600 text-white p-2 rounded-full shadow-2xl"><CheckCircle2 className="h-6 w-6" /></div>
-                                                </div>
-                                                <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/80 to-transparent">
-                                                    <p className="text-[8px] font-black text-white truncate">{img.fileName}</p>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </ScrollArea>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="lg:col-span-5 space-y-8">
-                    <Card className="border-0 shadow-2xl rounded-[2.5rem] overflow-hidden bg-white/70 backdrop-blur-xl h-[700px] flex flex-col">
-                        <CardHeader className="bg-white border-b border-slate-100 p-8">
-                            <div className="flex items-center justify-between mb-4">
-                                <CardTitle className="text-2xl font-black text-slate-800 flex items-center gap-3 italic">
-                                    <Users className="h-6 w-6 text-violet-600" /> Target Groups
-                                </CardTitle>
-                                <Button variant="ghost" size="sm" onClick={() => setSelectedGroups(selectedGroups.length === groups.length ? [] : groups.map(g => g.id))} className="font-black text-xs text-violet-600 uppercase tracking-widest hover:bg-violet-50">
-                                    {selectedGroups.length === groups.length ? "Deselect All" : "Select All"}
-                                </Button>
-                            </div>
-                            <div className="relative group">
-                                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                                <Input placeholder="Search by title or ID..." value={grpSearch} onChange={(e) => setGrpSearch(e.target.value)} className="pl-11 h-12 bg-slate-50 border-0 rounded-2xl focus:ring-violet-100" />
-                            </div>
-                        </CardHeader>
-                        <CardContent className="flex-1 overflow-hidden p-0">
-                            <ScrollArea className="h-full p-6">
-                                <div className="space-y-2">
-                                    {filteredGroups.map(grp => {
-                                        const active = selectedGroups.includes(grp.id);
-                                        return (
-                                            <div key={grp.id} onClick={() => setSelectedGroups(prev => active ? prev.filter(i => i !== grp.id) : [...prev, grp.id])} className={cn("p-4 rounded-2xl flex items-center gap-4 cursor-pointer transition-all duration-300 border-2", active ? "bg-violet-50 border-violet-500 shadow-md translate-x-1" : "bg-white border-transparent hover:bg-slate-50")}>
-                                                <div className={cn("h-12 w-12 rounded-xl flex items-center justify-center font-black text-white shadow-lg", active ? "bg-violet-600 rotate-3" : "bg-slate-200 text-slate-400")}>
-                                                    {grp.title.charAt(0).toUpperCase()}
-                                                </div>
-                                                <div className="flex-1 min-w-0">
-                                                    <h4 className="font-black text-slate-800 tracking-tight truncate italic">{grp.title}</h4>
-                                                    <p className="text-[10px] font-bold text-slate-400 font-mono">{grp.chatId}</p>
-                                                </div>
-                                                <Badge className={cn("rounded-lg px-2 py-0.5 text-[8px] font-black uppercase tracking-widest", grp.type === 'channel' ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700")}>
-                                                    {grp.type}
-                                                </Badge>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </ScrollArea>
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
-
-            <div className="fixed bottom-8 left-1/2 -translate-x-1/2 w-full max-w-6xl px-4 z-40">
-                <Card className="border-0 shadow-[0_20px_50px_rgba(0,0,0,0.2)] rounded-[3rem] overflow-hidden bg-slate-900/90 backdrop-blur-2xl text-white">
-                    <CardContent className="p-8">
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 items-center">
-                            <div className="md:col-span-4 space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 italic">Campaign Caption</h4>
-                                    <span className="text-[10px] text-slate-500">{caption.length} / 1024</span>
-                                </div>
-                                <Textarea
-                                    placeholder="Enter caption for this broadcast..."
-                                    value={caption}
-                                    onChange={(e) => setCaption(e.target.value)}
-                                    className="h-20 bg-white/5 border-0 rounded-2xl focus:ring-blue-500 font-medium text-xs scrollbar-thin"
-                                />
-                            </div>
-                            <div className="md:col-span-4 space-y-4">
-                                <div className="grid grid-cols-2 gap-6">
-                                    <div className="space-y-3">
-                                        <span className="text-[10px] font-black text-slate-400 uppercase">Delay: <span className="text-blue-400">{delay}ms</span></span>
-                                        <Slider min={500} max={5000} step={100} value={[delay]} onValueChange={([v]) => setDelay(v)} />
-                                    </div>
-                                    <div className="flex items-center justify-between bg-white/5 p-3 rounded-2xl border border-white/5">
-                                        <span className="text-[10px] font-black text-slate-400 uppercase leading-none">Album</span>
-                                        <Switch checked={sendAsAlbum} onCheckedChange={setSendAsAlbum} />
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="md:col-span-4 flex flex-col gap-3">
-                                <Button onClick={handleStart} disabled={sending || !selectedImages.length || !selectedGroups.length} className="h-16 rounded-[2rem] bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white font-black text-lg shadow-2xl shadow-blue-600/30 animate-pulse-glow">
-                                    <Play className="h-6 w-6 mr-3" /> LAUNCH CAMPAIGN
-                                </Button>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
-
-            {/* FULL SCREEN PROGRESS OVERLAY */}
-            <AnimatePresence>
-                {showOverlay && (
-                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-2xl flex flex-col items-center justify-center p-6">
-                        <div className="w-full max-w-4xl space-y-12">
-                            <div className="text-center space-y-4">
-                                <div className="inline-flex p-5 rounded-[2.5rem] bg-blue-600 shadow-[0_0_50px_rgba(37,99,235,0.4)] mb-4 animate-float">
-                                    <Send className="h-12 w-12 text-white" />
-                                </div>
-                                <h2 className="text-5xl font-black text-white italic tracking-tighter uppercase">Broadcasting Now</h2>
-                                <p className="text-slate-400 font-bold uppercase tracking-[0.2em] text-sm">Campaign ID: #{activeJob?.id || 'Initializing'}</p>
-                            </div>
-
-                            <Card className="bg-white/5 border-white/10 rounded-[3rem] p-10 space-y-8 overflow-hidden relative">
-                                <div className="absolute top-0 left-0 h-1 bg-gradient-to-r from-blue-600 to-violet-600" style={{ width: `${activeJob ? (activeJob.completedSends / activeJob.totalSends) * 100 : 0}%` }} />
-
-                                <div className="grid grid-cols-3 gap-10">
-                                    <div className="text-center space-y-1">
-                                        <p className="text-[10px] font-black text-slate-500 uppercase">Successful</p>
-                                        <p className="text-5xl font-black text-emerald-500">{activeJob?.completedSends || 0}</p>
-                                    </div>
-                                    <div className="text-center space-y-1">
-                                        <p className="text-[10px] font-black text-slate-500 uppercase">Failed</p>
-                                        <p className="text-5xl font-black text-rose-500">{activeJob?.failedSends || 0}</p>
-                                    </div>
-                                    <div className="text-center space-y-1">
-                                        <p className="text-[10px] font-black text-slate-500 uppercase">Remaining</p>
-                                        <p className="text-5xl font-black text-blue-500">{(activeJob?.totalSends || 0) - ((activeJob?.completedSends || 0) + (activeJob?.failedSends || 0))}</p>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-3">
-                                    <div className="flex justify-between items-end">
-                                        <span className="text-xs font-black text-white italic">Overall Progress</span>
-                                        <span className="text-2xl font-black text-blue-400">{activeJob ? Math.round((activeJob.completedSends / activeJob.totalSends) * 100) : 0}%</span>
-                                    </div>
-                                    <Progress value={activeJob ? (activeJob.completedSends / activeJob.totalSends) * 100 : 0} className="h-4 bg-white/5 rounded-full" />
-                                </div>
-
-                                <div className="bg-black/40 rounded-[2rem] border border-white/5 p-6 space-y-4">
-                                    <div className="flex items-center justify-between border-b border-white/5 pb-4 mb-2">
-                                        <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                                            <div className="h-2 w-2 bg-emerald-500 rounded-full animate-pulse" /> Live Transmission Log
-                                        </h4>
-                                        {sending && <Loader2 className="h-4 w-4 text-blue-500 animate-spin" />}
-                                    </div>
-                                    <ScrollArea className="h-48" ref={scrollRef}>
-                                        <div className="space-y-2">
-                                            {logs.length === 0 && <p className="text-slate-600 italic text-center py-10 font-bold">Waiting for connection...</p>}
-                                            {logs.map((log, i) => (
-                                                <div key={i} className="flex items-center justify-between text-[11px] font-bold py-2 border-b border-white/5 last:border-0 group">
-                                                    <span className={cn("flex items-center gap-3", log.status === 'sent' ? 'text-emerald-400' : 'text-rose-400')}>
-                                                        {log.status === 'sent' ? <Check className="h-3 w-3" /> : <Ban className="h-3 w-3" />}
-                                                        {log.msg}
-                                                    </span>
-                                                    <span className="text-slate-600 group-hover:text-slate-400 transition-colors font-mono">{log.time}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </ScrollArea>
-                                </div>
-                            </Card>
-
-                            <div className="flex justify-center gap-6">
-                                {sending ? (
-                                    <Button variant="outline" onClick={cancelJob} className="h-16 px-12 rounded-2xl border-white/10 text-rose-500 hover:bg-rose-500 hover:text-white font-black uppercase tracking-widest">
-                                        <Ban className="mr-3 h-5 w-5" /> Terminate Job
-                                    </Button>
-                                ) : (
-                                    <>
-                                        <Button asChild className="h-16 px-12 rounded-2xl bg-white text-slate-950 hover:bg-blue-50 font-black uppercase tracking-widest">
-                                            <Link href="/history"><HistoryIcon className="mr-3 h-5 w-5" /> View History</Link>
-                                        </Button>
-                                        <Button onClick={() => setShowOverlay(false)} variant="ghost" className="h-16 px-12 rounded-2xl text-slate-400 hover:text-white font-black uppercase tracking-widest border border-white/5">
-                                            Close Monitor
-                                        </Button>
-                                    </>
-                                )}
-                            </div>
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-        </div>
+  const filteredGroups = useMemo(() => {
+    const q = grpSearch.trim().toLowerCase();
+    return groups.filter(
+      (g) => !q || g.title.toLowerCase().includes(q) || g.chatId.includes(q)
     );
+  }, [groups, grpSearch]);
+
+  const toggleImage = (id: string) => {
+    setSelectedImages((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleGroup = (id: string) => {
+    setSelectedGroups((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const totalHits = selectedImages.length * selectedGroups.length;
+
+  const progressPct = useMemo(() => {
+    if (!activeJob || activeJob.totalSends === 0) return 0;
+    return Math.round(
+      ((activeJob.completedSends + activeJob.failedSends) / activeJob.totalSends) * 100
+    );
+  }, [activeJob]);
+
+  const handleStart = async () => {
+    const token = getStoredBotToken();
+    if (!token) {
+      toast.error("Masukkan Telegram Bot Token anda di halaman Settings dahulu.");
+      return;
+    }
+    if (!selectedImages.length || !selectedGroups.length) {
+      toast.error("Pilih sekurang-kurangnya 1 gambar dan 1 group.");
+      return;
+    }
+
+    const pickedImages = images
+      .filter((i) => selectedImages.includes(i.id))
+      .map((i) => ({ id: i.id, fileName: i.fileName }));
+    const pickedGroups = groups.filter((g) => selectedGroups.includes(g.id));
+
+    const job = createJob({
+      images: pickedImages,
+      groups: pickedGroups,
+      sendAsAlbum,
+      albumSize,
+      delayMs,
+      caption: caption.trim() || null,
+    });
+
+    cancelRef.current = false;
+    setActiveJob(job);
+    setLogs([]);
+    setSending(true);
+    setProgressOpen(true);
+
+    try {
+      const done = await executeSendJob(job, token, {
+        shouldCancel: () => cancelRef.current,
+        onUpdate: (updated, logLine) => {
+          setActiveJob(updated);
+          if (logLine) setLogs((prev) => [...prev, logLine]);
+        },
+      });
+      if (done.status === "completed") {
+        toast.success(`Selesai: ${done.completedSends} berjaya dihantar.`);
+      } else if (done.status === "cancelled") {
+        toast.info("Penghantaran dibatalkan.");
+      } else {
+        toast.error("Semua penghantaran gagal. Semak log untuk butiran.");
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Hantar ke Group
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Pilih gambar dan group sasaran, kemudian hantar terus menggunakan bot token anda sendiri.
+          </p>
+        </div>
+      </div>
+
+      {!hasToken && (
+        <div className="surface-card p-4 border-amber-200 bg-amber-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-amber-900">
+            <Bot className="h-5 w-5 text-amber-600 shrink-0" />
+            <p className="text-sm font-medium">
+              Bot token anda belum ditetapkan. Tambah token anda sendiri di Settings sebelum menghantar.
+            </p>
+          </div>
+          <Button asChild size="sm" variant="outline" className="rounded-xl bg-white border-amber-300 text-amber-900 hover:bg-amber-100 shrink-0">
+            <Link href="/settings">Buka Settings</Link>
+          </Button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Images & Groups */}
+        <div className="lg:col-span-8 space-y-5">
+          {/* Select Images */}
+          <section className="surface-card overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <ImageIcon className="h-4 w-4 text-sky-600" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  1. Pilih Gambar
+                </h2>
+                <Badge variant="outline" className="text-[11px] tabular-nums">
+                  {selectedImages.length}/{images.length}
+                </Badge>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Input
+                    placeholder="Cari gambar..."
+                    value={imgSearch}
+                    onChange={(e) => setImgSearch(e.target.value)}
+                    className="h-8 pl-8 w-36 sm:w-44 text-xs rounded-lg bg-slate-50"
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 text-xs rounded-lg text-sky-600"
+                  onClick={() =>
+                    setSelectedImages(
+                      selectedImages.length === filteredImages.length
+                        ? []
+                        : filteredImages.map((i) => i.id)
+                    )
+                  }
+                >
+                  {selectedImages.length === filteredImages.length && filteredImages.length > 0
+                    ? "Nyahpilih"
+                    : "Pilih semua"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="p-4">
+              {loading ? (
+                <div className="py-10 flex items-center justify-center text-slate-400 text-sm">
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" /> Memuatkan...
+                </div>
+              ) : filteredImages.length === 0 ? (
+                <div className="py-10 text-center">
+                  <p className="text-sm text-slate-500">Tiada gambar tersedia.</p>
+                  <Button asChild size="sm" variant="outline" className="mt-3 rounded-xl">
+                    <Link href="/upload">Muat Naik Gambar</Link>
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 max-h-72 overflow-y-auto scrollbar-thin pr-1">
+                  {filteredImages.map((img) => {
+                    const active = selectedImages.includes(img.id);
+                    return (
+                      <button
+                        key={img.id}
+                        type="button"
+                        onClick={() => toggleImage(img.id)}
+                        className={cn(
+                          "relative aspect-square rounded-xl overflow-hidden border-2 transition-all text-left group",
+                          active
+                            ? "border-sky-500 ring-2 ring-sky-200"
+                            : "border-transparent hover:border-slate-300"
+                        )}
+                      >
+                        <img
+                          src={img.thumbnailUrl}
+                          alt={img.fileName}
+                          className="w-full h-full object-cover"
+                        />
+                        <div
+                          className={cn(
+                            "absolute top-1.5 right-1.5 h-5 w-5 rounded-full flex items-center justify-center transition-all",
+                            active
+                              ? "bg-sky-600 text-white"
+                              : "bg-white/85 text-transparent border border-slate-300"
+                          )}
+                        >
+                          <Check className="h-3 w-3" />
+                        </div>
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1.5 py-1">
+                          <p className="text-[10px] text-white truncate">
+                            {formatFileSize(img.fileSize)}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Select Groups */}
+          <section className="surface-card overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Users className="h-4 w-4 text-emerald-600" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  2. Pilih Group Sasaran
+                </h2>
+                <Badge variant="outline" className="text-[11px] tabular-nums">
+                  {selectedGroups.length}/{groups.length}
+                </Badge>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Input
+                    placeholder="Cari group..."
+                    value={grpSearch}
+                    onChange={(e) => setGrpSearch(e.target.value)}
+                    className="h-8 pl-8 w-36 sm:w-44 text-xs rounded-lg bg-slate-50"
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 text-xs rounded-lg text-sky-600"
+                  onClick={() =>
+                    setSelectedGroups(
+                      selectedGroups.length === filteredGroups.length
+                        ? []
+                        : filteredGroups.map((g) => g.id)
+                    )
+                  }
+                >
+                  {selectedGroups.length === filteredGroups.length && filteredGroups.length > 0
+                    ? "Nyahpilih"
+                    : "Pilih semua"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="p-4">
+              {filteredGroups.length === 0 ? (
+                <div className="py-10 text-center">
+                  <p className="text-sm text-slate-500">Tiada group aktif ditemui.</p>
+                  <Button asChild size="sm" variant="outline" className="mt-3 rounded-xl">
+                    <Link href="/groups">Urus Group</Link>
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto scrollbar-thin pr-1">
+                  {filteredGroups.map((g) => {
+                    const active = selectedGroups.includes(g.id);
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => toggleGroup(g.id)}
+                        className={cn(
+                          "flex items-center gap-3 p-3 rounded-xl border text-left transition-all",
+                          active
+                            ? "border-sky-500 bg-sky-50/70"
+                            : "border-slate-200/80 hover:bg-slate-50"
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            "h-5 w-5 rounded-md border flex items-center justify-center shrink-0",
+                            active
+                              ? "bg-sky-600 border-sky-600 text-white"
+                              : "bg-white border-slate-300 text-transparent"
+                          )}
+                        >
+                          <Check className="h-3 w-3" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-slate-900 truncate">
+                            {g.title}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-500 truncate">
+                            {g.chatId}
+                          </p>
+                        </div>
+                        <Badge variant="outline" className="text-[10px] capitalize shrink-0">
+                          {g.type}
+                        </Badge>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Right: Send Configuration */}
+        <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
+          <section className="surface-card p-5 space-y-5">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                3. Tetapan Penghantaran
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Sesuaikan mod album, jeda masa dan kapsyen.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div className="flex items-center gap-2.5">
+                <Layers className="h-4 w-4 text-sky-600" />
+                <div>
+                  <p className="text-sm font-medium text-slate-900">Mod Album</p>
+                  <p className="text-[11px] text-slate-500">Gabung hingga 10 gambar</p>
+                </div>
+              </div>
+              <Switch checked={sendAsAlbum} onCheckedChange={setSendAsAlbum} />
+            </div>
+
+            {sendAsAlbum && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span className="font-medium text-slate-700">Saiz setiap album</span>
+                  <span className="font-semibold text-sky-700 tabular-nums">{albumSize} gambar</span>
+                </div>
+                <Slider
+                  min={2}
+                  max={10}
+                  step={1}
+                  value={[albumSize]}
+                  onValueChange={([v]) => setAlbumSize(v)}
+                />
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs">
+                <span className="font-medium text-slate-700 flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-slate-400" /> Jeda antara hantaran
+                </span>
+                <span className="font-semibold text-sky-700 tabular-nums">{delayMs}ms</span>
+              </div>
+              <Slider
+                min={500}
+                max={5000}
+                step={100}
+                value={[delayMs]}
+                onValueChange={([v]) => setDelayMs(v)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-700">
+                Kapsyen (pilihan · menyokong HTML)
+              </label>
+              <Textarea
+                rows={4}
+                placeholder="Contoh: <b>Promosi Hari Ini!</b>"
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                className="rounded-xl text-sm resize-none"
+              />
+            </div>
+
+            {/* Summary */}
+            <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5 space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Gambar dipilih</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{selectedImages.length}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Group dipilih</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{selectedGroups.length}</span>
+              </div>
+              <div className="flex justify-between pt-1.5 border-t border-slate-200/70">
+                <span className="font-medium text-slate-700">Jumlah hantaran</span>
+                <span className="font-bold text-sky-700 tabular-nums">{totalHits}</span>
+              </div>
+            </div>
+
+            <Button
+              onClick={handleStart}
+              disabled={sending || totalHits === 0}
+              className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold shadow-sm"
+            >
+              {sending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Menghantar...
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4 mr-2" />
+                  Hantar Sekarang
+                </>
+              )}
+            </Button>
+          </section>
+        </aside>
+      </div>
+
+      {/* Live Progress Modal */}
+      <Dialog open={progressOpen} onOpenChange={(o) => !sending && setProgressOpen(o)}>
+        <DialogContent className="max-w-lg rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {sending ? (
+                <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+              ) : activeJob?.status === "completed" ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              ) : (
+                <AlertCircle className="h-4 w-4 text-rose-600" />
+              )}
+              {sending
+                ? "Sedang menghantar..."
+                : activeJob?.status === "cancelled"
+                ? "Penghantaran dibatalkan"
+                : "Penghantaran selesai"}
+            </DialogTitle>
+          </DialogHeader>
+
+          {activeJob && (
+            <div className="space-y-4">
+              <div>
+                <div className="flex justify-between text-xs font-medium text-slate-600 mb-1.5 tabular-nums">
+                  <span>
+                    {activeJob.completedSends} berjaya · {activeJob.failedSends} gagal
+                  </span>
+                  <span>{progressPct}%</span>
+                </div>
+                <Progress value={progressPct} className="h-2.5" />
+              </div>
+
+              <div className="rounded-xl bg-slate-950 text-slate-200 p-3.5 h-56 overflow-y-auto scrollbar-thin font-mono text-[11px] space-y-1.5">
+                {logs.length === 0 ? (
+                  <p className="text-slate-500">Menunggu respons daripada Telegram...</p>
+                ) : (
+                  logs.map((line, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <span className="text-slate-500 shrink-0">{line.time}</span>
+                      {line.status === "sent" ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                      ) : line.status === "failed" ? (
+                        <XCircle className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
+                      ) : (
+                        <Clock className="h-3.5 w-3.5 text-sky-400 shrink-0 mt-0.5" />
+                      )}
+                      <span className="break-all">{line.msg}</span>
+                    </div>
+                  ))
+                )}
+                <div ref={logEndRef} />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                {sending ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      cancelRef.current = true;
+                      toast.info("Membatalkan selepas hantaran semasa...");
+                    }}
+                    className="rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50"
+                  >
+                    <Ban className="h-4 w-4 mr-1.5" />
+                    Batal
+                  </Button>
+                ) : (
+                  <>
+                    <Button asChild variant="outline" className="rounded-xl">
+                      <Link href="/history">Lihat Sejarah</Link>
+                    </Button>
+                    <Button
+                      onClick={() => setProgressOpen(false)}
+                      className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white"
+                    >
+                      Tutup
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,23 +12,24 @@ import {
   History,
   Settings,
   Menu,
-  X,
-  Zap
+  ShieldCheck,
+  Bot,
+  ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getWorkspaceHeaders } from "@/lib/client-token";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
+import { getStoredBotToken } from "@/lib/client-token";
+import { verifyBotToken } from "@/lib/telegram-client";
 
 const navItems = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Upload Images", href: "/upload", icon: Upload },
-  { name: "Gallery", href: "/gallery", icon: ImageIcon },
-  { name: "Send to Groups", href: "/send", icon: Send },
-  { name: "My Groups", href: "/groups", icon: Users },
-  { name: "Send History", href: "/history", icon: History },
-  { name: "Settings", href: "/settings", icon: Settings },
+  { name: "Dashboard", href: "/", icon: LayoutDashboard, desc: "Overview & setup" },
+  { name: "Upload", href: "/upload", icon: Upload, desc: "Add images locally" },
+  { name: "Gallery", href: "/gallery", icon: ImageIcon, desc: "Manage media" },
+  { name: "Send", href: "/send", icon: Send, desc: "Deliver to groups" },
+  { name: "Groups", href: "/groups", icon: Users, desc: "Target chats" },
+  { name: "History", href: "/history", icon: History, desc: "Delivery logs" },
+  { name: "Settings", href: "/settings", icon: Settings, desc: "Bot token & data" },
 ];
 
 export default function DashboardLayout({
@@ -37,111 +38,219 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [botStatus, setBotStatus] = useState<{
+    checked: boolean;
+    connected: boolean;
+    username?: string;
+  }>({ checked: false, connected: false });
 
   useEffect(() => {
-    // Auto-init isolated anonymous workspace for this browser
-    fetch("/api/init", { headers: getWorkspaceHeaders() });
+    const check = async () => {
+      const token = getStoredBotToken();
+      if (!token) {
+        setBotStatus({ checked: true, connected: false });
+        return;
+      }
+      const res = await verifyBotToken(token);
+      setBotStatus({
+        checked: true,
+        connected: res.connected,
+        username: res.username,
+      });
+    };
+    check();
+    window.addEventListener("tsend:token-updated", check);
+    return () => window.removeEventListener("tsend:token-updated", check);
   }, []);
 
-  const Sidebar = () => (
-    <div className="flex flex-col h-full bg-gradient-to-b from-slate-900 to-slate-950 text-slate-300">
-      <div className="p-6">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="bg-gradient-to-tr from-blue-500 to-indigo-600 p-2 rounded-xl shadow-lg shadow-blue-500/20 animate-pulse-glow">
-            <Zap className="h-6 w-6 text-white" />
+  const currentNav =
+    navItems.find((i) =>
+      i.href === "/" ? pathname === "/" : pathname?.startsWith(i.href)
+    ) ?? navItems[0];
+
+  const SidebarBody = ({ onNavigate }: { onNavigate?: () => void }) => (
+    <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
+      {/* Brand */}
+      <div className="px-5 h-16 flex items-center gap-3 border-b border-slate-100">
+        <Link
+          href="/"
+          onClick={onNavigate}
+          className="flex items-center gap-2.5 group focus:outline-none"
+        >
+          <div className="h-9 w-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
+            <Send className="h-4 w-4 -ml-0.5 mt-0.5" />
           </div>
-          <span className="text-xl font-black text-white tracking-tight italic">BulkSender</span>
+          <div className="leading-tight">
+            <span className="text-[17px] font-bold tracking-tight text-slate-900 block">
+              Tsend
+            </span>
+            <span className="text-[11px] font-medium text-slate-400 block">
+              Telegram Studio
+            </span>
+          </div>
         </Link>
       </div>
 
-      <nav className="flex-1 px-4 space-y-1 mt-4 scrollbar-thin overflow-y-auto">
+      {/* Navigation */}
+      <nav aria-label="Main navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-thin">
         {navItems.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive =
+            item.href === "/"
+              ? pathname === "/"
+              : pathname?.startsWith(item.href);
           return (
             <Link
-              key={item.name}
+              key={item.href}
               href={item.href}
+              onClick={onNavigate}
               className={cn(
-                "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group",
+                "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors",
                 isActive
-                  ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20"
-                  : "hover:bg-slate-800/50 hover:text-white"
+                  ? "bg-sky-50 text-sky-700"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               )}
             >
-              <item.icon className={cn(
-                "h-5 w-5 transition-transform group-hover:scale-110",
-                isActive ? "text-white" : "text-slate-400 group-hover:text-blue-400"
-              )} />
-              <span className="font-semibold">{item.name}</span>
+              <item.icon
+                className={cn(
+                  "h-[18px] w-[18px] shrink-0",
+                  isActive ? "text-sky-600" : "text-slate-400"
+                )}
+              />
+              <span className="flex-1">{item.name}</span>
+              {isActive && (
+                <ChevronRight className="h-3.5 w-3.5 text-sky-400" />
+              )}
             </Link>
           );
         })}
       </nav>
 
-      <div className="p-6 mt-auto border-t border-slate-800/50">
-        <div className="flex items-center gap-3 px-2 py-3 bg-slate-800/30 rounded-2xl border border-white/5">
-          <Avatar className="h-10 w-10 border-2 border-indigo-500/50">
-            <AvatarFallback className="bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-bold">A</AvatarFallback>
-          </Avatar>
-          <div className="flex flex-col">
-            <span className="text-sm font-bold text-white">Admin</span>
-            <span className="text-xs text-slate-500">Global Account</span>
+      {/* Bottom Bot & Privacy Status */}
+      <div className="p-3 border-t border-slate-100 space-y-2.5">
+        <Link
+          href="/settings"
+          onClick={onNavigate}
+          className={cn(
+            "flex items-center gap-3 p-3 rounded-xl border transition-colors",
+            botStatus.connected
+              ? "bg-emerald-50/70 border-emerald-200/70 hover:bg-emerald-50"
+              : "bg-slate-50 border-slate-200/70 hover:bg-slate-100/80"
+          )}
+        >
+          <div
+            className={cn(
+              "h-9 w-9 rounded-lg flex items-center justify-center shrink-0",
+              botStatus.connected
+                ? "bg-emerald-600 text-white"
+                : "bg-white text-slate-500 border border-slate-200"
+            )}
+          >
+            <Bot className="h-4 w-4" />
           </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-slate-900 truncate">
+              {botStatus.connected
+                ? `@${botStatus.username}`
+                : botStatus.checked
+                ? "Bot belum disambung"
+                : "Menyemak bot..."}
+            </p>
+            <p className="text-[11px] text-slate-500 truncate">
+              {botStatus.connected
+                ? "Token pelayar anda aktif"
+                : "Klik untuk tambah token"}
+            </p>
+          </div>
+        </Link>
+
+        <div className="flex items-center gap-2 px-2.5 py-1 text-[11px] text-slate-500">
+          <ShieldCheck className="h-3.5 w-3.5 text-sky-600 shrink-0" />
+          <span>Data kekal dalam pelayar anda</span>
         </div>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex bg-[#F6F8FB] text-slate-900">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 fixed inset-y-0 left-0 z-50">
-        <Sidebar />
+      <aside className="hidden lg:block w-64 fixed inset-y-0 left-0 z-40">
+        <SidebarBody />
       </aside>
 
       {/* Main Content */}
-      <main className={cn(
-        "flex-1 flex flex-col transition-all duration-300",
-        "lg:ml-64"
-      )}>
-        {/* Mobile Header */}
-        <header className="lg:hidden h-16 glass sticky top-0 z-40 px-4 flex items-center justify-between border-b border-slate-200/50">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="bg-gradient-to-tr from-blue-500 to-indigo-600 p-1.5 rounded-lg">
-              <Zap className="h-5 w-5 text-white" />
-            </div>
-            <span className="text-lg font-black text-slate-900 italic">BulkSender</span>
-          </Link>
-          <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon">
-                <Menu className="h-6 w-6" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="p-0 border-0 w-64">
-              <Sidebar />
-            </SheetContent>
-          </Sheet>
-        </header>
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="lg:hidden shrink-0"
+                  aria-label="Open menu"
+                >
+                  <Menu className="h-5 w-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="p-0 w-64 border-r-0">
+                <SheetTitle className="sr-only">Navigation menu</SheetTitle>
+                <SidebarBody onNavigate={() => setMobileOpen(false)} />
+              </SheetContent>
+            </Sheet>
 
-        {/* Top bar (Desktop) */}
-        <div className="hidden lg:flex h-16 px-8 items-center justify-between glass border-b border-slate-200/50 sticky top-0 z-30">
-          <h1 className="text-lg font-bold text-slate-800 capitalize">
-            {navItems.find(i => i.href === pathname)?.name || "Dashboard"}
-          </h1>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-full text-xs font-bold border border-emerald-100">
-                <div className="h-2 w-2 bg-emerald-500 rounded-full animate-pulse" />
-                Live Mode
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-slate-900 truncate leading-tight">
+                {currentNav.name}
+              </p>
+              <p className="text-xs text-slate-500 truncate hidden sm:block">
+                {currentNav.desc}
+              </p>
             </div>
           </div>
-        </div>
 
-        <div className="p-4 lg:p-8 animate-fade-in-up">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              href="/settings"
+              className={cn(
+                "hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors",
+                botStatus.connected
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/70"
+                  : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100/70"
+              )}
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  botStatus.connected ? "bg-emerald-500" : "bg-amber-500"
+                )}
+              />
+              {botStatus.connected
+                ? `@${botStatus.username}`
+                : "Connect Bot"}
+            </Link>
+
+            {currentNav.href !== "/send" && (
+              <Button
+                asChild
+                size="sm"
+                className="bg-sky-600 hover:bg-sky-700 text-white rounded-xl shadow-sm h-9 px-3.5"
+              >
+                <Link href="/send">
+                  <Send className="h-3.5 w-3.5 mr-1.5" />
+                  Hantar
+                </Link>
+              </Button>
+            )}
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-panel-in">
           {children}
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
