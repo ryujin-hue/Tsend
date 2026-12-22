@@ -61,16 +61,8 @@ export interface SendRecordItem {
   updatedAt: string;
 }
 
-export interface WatermarkSettings {
-  enabled: boolean;
-  text: string;
-  position: "bottom-right" | "bottom-left" | "center";
-  opacity: number;
-}
-
 export interface SendJobItem {
   id: string;
-  watermark?: WatermarkSettings;
   status: "pending" | "processing" | "completed" | "failed" | "cancelled";
   totalSends: number;
   completedSends: number;
@@ -224,7 +216,6 @@ export function createJob(input: {
   delayMs: number;
   caption: string | null;
   topicByGroup?: Record<string, number | null>;
-  watermark?: WatermarkSettings;
 }): SendJobItem {
   const now = new Date().toISOString();
   const jobId = uid("job");
@@ -254,7 +245,6 @@ export function createJob(input: {
 
   const job: SendJobItem = {
     id: jobId,
-    watermark: input.watermark,
     status: "pending",
     totalSends: records.length,
     completedSends: 0,

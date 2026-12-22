@@ -67,7 +67,7 @@ function sanitizeCaptionHtml(value: string): string {
   const parsed = new DOMParser().parseFromString(value, "text/html");
   const allowed = new Set(["B", "STRONG", "I", "EM", "U", "S", "CODE", "PRE", "A"]);
   const clean = (node: Node): string => {
-    if (node.nodeType === Node.TEXT_NODE) return node.textContent || "";
+    if (node.nodeType === Node.TEXT_NODE) return (node.textContent || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     if (!(node instanceof HTMLElement)) return "";
     const children = Array.from(node.childNodes).map(clean).join("");
     if (!allowed.has(node.tagName)) return children;

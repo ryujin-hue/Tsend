@@ -5,7 +5,6 @@ import {
   updateJob,
   type SendJobItem,
   type SendRecordItem,
-  type WatermarkSettings,
 } from "./local-store";
 
 export interface BotInfoResponse {
@@ -242,55 +241,11 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise<Blob> {
-  if (!settings?.enabled || !settings.text.trim() || typeof document === "undefined") return blob;
-  const bitmap = await createImageBitmap(blob);
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext("2d");
-    if (!context) return blob;
-    context.drawImage(bitmap, 0, 0);
-    const fontSize = Math.max(16, Math.round(Math.min(canvas.width, canvas.height) * 0.035));
-    const padding = Math.max(12, Math.round(fontSize * 0.65));
-    context.font = `600 ${fontSize}px Arial, sans-serif`;
-    context.textBaseline = "middle";
-    const metrics = context.measureText(settings.text);
-    const textWidth = metrics.width;
-    let x = padding;
-    let y = canvas.height / 2;
-    if (settings.position === "bottom-right") {
-      x = Math.max(padding, canvas.width - textWidth - padding);
-      y = canvas.height - padding - fontSize / 2;
-    } else if (settings.position === "bottom-left") {
-      y = canvas.height - padding - fontSize / 2;
-    } else {
-      x = Math.max(padding, (canvas.width - textWidth) / 2);
-    }
-    context.globalAlpha = Math.min(1, Math.max(0.1, settings.opacity));
-    context.fillStyle = "#ffffff";
-    context.shadowColor = "rgba(0,0,0,0.7)";
-    context.shadowBlur = Math.max(2, fontSize * 0.15);
-    context.fillText(settings.text, x, y);
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Gagal menghasilkan imej tera air.")), "image/jpeg", 0.92);
-    });
-  } finally {
-    bitmap.close();
-  }
-}
-
-function toUploadFile(blob: Blob, fileName: string): File {
-  const name = blob.type === "image/jpeg" ? fileName.replace(/\.[^.]+$/, "") + ".jpg" : fileName;
-  return new File([blob], name, { type: blob.type || "application/octet-stream" });
-}
-
 function expandCaption(template: string, fileName: string, index: number): string {
   const date = new Date();
   const formattedDate = `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
-  const filename = fileName.replace(/\.[^.]+$/, "");
-  return template.replace(/\{filename\}/g, filename).replace(/\{index\}/g, String(index)).replace(/\{date\}/g, formattedDate);
+  const filename = fileName.replace(/\\.[^.]+$/, "");
+  return template.replace(/\\{filename\\}/g, filename).replace(/\\{index\\}/g, String(index)).replace(/\\{date\\}/g, formattedDate);
 }
 
 export async function executeSendJob(
@@ -370,9 +325,7 @@ export async function executeSendJob(
               throw new Error(`Gambar "${rec.imageName}" tidak dijumpai dalam pelayar.`);
             }
             const fieldName = `file${idx}`;
-            const uploadBlob = await applyWatermark(img.blob, job.watermark);
-            const uploadFile = toUploadFile(uploadBlob, img.fileName);
-            formData.append(fieldName, uploadFile, uploadFile.name);
+            formData.append(fieldName, img.blob, img.fileName);
             const itemCaption =
               idx === 0
                 ? (job.caption ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1) : img.caption || undefined)
@@ -473,9 +426,7 @@ export async function executeSendJob(
         if (rec.messageThreadId != null) {
           formData.append("message_thread_id", String(rec.messageThreadId));
         }
-        const uploadBlob = await applyWatermark(img.blob, job.watermark);
-        const uploadFile = toUploadFile(uploadBlob, img.fileName);
-        formData.append("photo", uploadFile, uploadFile.name);
+        formData.append("photo", img.blob, img.fileName);
         const caption = job.caption
           ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1)
           : img.caption || "";
