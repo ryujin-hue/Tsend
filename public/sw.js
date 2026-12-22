@@ -1,5 +1,5 @@
-const CACHE_NAME = "tsend-pwa-v1";
-const LOGO_ASSETS = ["/logo.png", "/logo-dark.png", "/favicon.png", "/app-icon.png", "/logo-watermark.png"];
+const CACHE_NAME = "tsend-pwa-v2";
+const LOGO_ASSETS = ["/brand/tsend-logo-light.svg", "/brand/tsend-logo-dark.svg", "/brand/tsend-favicon.svg", "/brand/tsend-app-icon.svg", "/brand/tsend-logo-watermark.svg"];
 const CORE_ASSETS = ["/", "/manifest.json", ...LOGO_ASSETS];
 const STATIC_FILE = /\\.(?:js|css|png|jpg|jpeg|webp|svg|woff2?)$/i;
 
