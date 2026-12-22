@@ -671,8 +671,22 @@ export function importWorkspaceBackup(value: unknown): void {
   if (!validGroups || !validTopics || !validPresets || typeof prefs.delayMs !== "number" || typeof prefs.sendAsAlbum !== "boolean" || typeof prefs.albumSize !== "number") {
     throw new Error("Data sandaran mengandungi medan yang tidak sah.");
   }
-  saveGroups(data.groups);
-  writeJson("tsend_forum_topics_v1", data.forumTopics);
-  writeJson("tsend_caption_presets_v1", data.captionPresets);
+  const existingGroups = getGroups();
+  const importedGroupIds = new Set(data.groups.map((group) => group.id));
+  saveGroups([...data.groups, ...existingGroups.filter((group) => !importedGroupIds.has(group.id))]);
+
+  const existingTopics = readJson<Record<string, Array<{ messageThreadId: number; name: string }>>>("tsend_forum_topics_v1", {});
+  const mergedTopics = { ...existingTopics };
+  for (const [groupId, topics] of Object.entries(data.forumTopics)) {
+    const byThreadId = new Map((existingTopics[groupId] || []).map((topic) => [topic.messageThreadId, topic]));
+    for (const topic of topics) byThreadId.set(topic.messageThreadId, topic);
+    mergedTopics[groupId] = Array.from(byThreadId.values());
+  }
+  writeJson("tsend_forum_topics_v1", mergedTopics);
+
+  const existingPresets = readJson<Array<{ id: string; name: string; caption: string }>>("tsend_caption_presets_v1", []);
+  const mergedPresets = new Map(existingPresets.map((preset) => [preset.id, preset]));
+  for (const preset of data.captionPresets) mergedPresets.set(preset.id, preset);
+  writeJson("tsend_caption_presets_v1", Array.from(mergedPresets.values()));
   savePreferences(prefs);
 }
