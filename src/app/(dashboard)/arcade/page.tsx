@@ -33,21 +33,14 @@ function SnakeGame() {
     direction.current = { x: 1, y: 0 };
   };
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const map: Record<string, Point> = {
-        ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
-        ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
-      };
-      const next = map[event.key];
-      if (next) {
-        event.preventDefault();
-        turn(next.x, next.y);
-      }
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const map: Record<string, Point> = {
+      ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [turn]);
+    const next = map[event.key];
+    if (next) { event.preventDefault(); turn(next.x, next.y); }
+  };
 
   useEffect(() => {
     if (!playing || over) return;
@@ -78,7 +71,7 @@ function SnakeGame() {
   }, [playing, over, food]);
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white">
+    <section tabIndex={0} onKeyDown={handleKeyDown} className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white outline-none focus-visible:ring-2 focus-visible:ring-lime-400">
       <div className="flex items-center justify-between gap-3">
         <div><h2 className="font-semibold">Snake</h2><p className="text-xs text-slate-400">Keyboard atau butang sentuh</p></div>
         <Badge className="border-0 bg-lime-400/15 text-lime-300">SCORE {score}</Badge>
@@ -163,16 +156,12 @@ function Game2048() {
     });
   }, []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const map: Record<string, "left" | "right" | "up" | "down"> = {
-        ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
-      };
-      if (map[event.key]) { event.preventDefault(); move(map[event.key]); }
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const map: Record<string, "left" | "right" | "up" | "down"> = {
+      ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [move]);
+    if (map[event.key]) { event.preventDefault(); move(map[event.key]); }
+  };
 
   const reset = () => { setBoard(createBoard()); setScore(0); setWon(false); setOver(false); };
   const controls = [
@@ -181,7 +170,7 @@ function Game2048() {
   ] as const;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4">
+    <section tabIndex={0} onKeyDown={handleKeyDown} className="rounded-2xl border border-slate-200 bg-white p-4 outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
       <div className="flex items-center justify-between gap-3">
         <div><h2 className="font-semibold text-slate-900">2048</h2><p className="text-xs text-slate-500">Gabungkan nombor sehingga 2048</p></div>
         <Badge variant="secondary">SCORE {score}</Badge>
