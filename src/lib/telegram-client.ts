@@ -282,15 +282,15 @@ async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise
 }
 
 function toUploadFile(blob: Blob, fileName: string): File {
-  const name = blob.type === "image/jpeg" ? fileName.replace(/\\.[^.]+$/, "") + ".jpg" : fileName;
+  const name = blob.type === "image/jpeg" ? fileName.replace(/\.[^.]+$/, "") + ".jpg" : fileName;
   return new File([blob], name, { type: blob.type || "application/octet-stream" });
 }
 
 function expandCaption(template: string, fileName: string, index: number): string {
   const date = new Date();
   const formattedDate = `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
-  const filename = fileName.replace(/\\.[^.]+$/, "");
-  return template.replace(/\\{filename\\}/g, filename).replace(/\\{index\\}/g, String(index)).replace(/\\{date\\}/g, formattedDate);
+  const filename = fileName.replace(/\.[^.]+$/, "");
+  return template.replace(/\{filename\}/g, filename).replace(/\{index\}/g, String(index)).replace(/\{date\}/g, formattedDate);
 }
 
 export async function executeSendJob(
