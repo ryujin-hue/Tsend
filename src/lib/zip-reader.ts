@@ -58,6 +58,7 @@ export async function extractZip(file: File): Promise<ExtractedZipFile[]> {
   let totalUncompressed = 0;
 
   for (let index = 0; index < entryCount; index++) {
+    await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
     if (cursor + 46 > bytes.length || view.getUint32(cursor, true) !== 0x02014b50) {
       throw new Error("Direktori ZIP rosak.");
     }
