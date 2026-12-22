@@ -52,7 +52,6 @@ export default function SettingsPage() {
   const [pendingAction, setPendingAction] = useState<"images" | "history" | "reset" | null>(null);
 
   // Preferences
-  const [delayMs, setDelayMs] = useState(1200);
   const [sendAsAlbum, setSendAsAlbum] = useState(true);
   const [albumSize, setAlbumSize] = useState(10);
 
@@ -87,7 +86,6 @@ export default function SettingsPage() {
     setSavedToken(existing);
     setTelegramId(getStoredTelegramId());
     const prefs = getPreferences();
-    setDelayMs(prefs.delayMs);
     setSendAsAlbum(prefs.sendAsAlbum);
     setAlbumSize(prefs.albumSize);
     refreshSummary();
@@ -148,7 +146,6 @@ export default function SettingsPage() {
       const parsed: unknown = JSON.parse(await file.text());
       importWorkspaceBackup(parsed);
       const prefs = getPreferences();
-      setDelayMs(prefs.delayMs);
       setSendAsAlbum(prefs.sendAsAlbum);
       setAlbumSize(prefs.albumSize);
       await refreshSummary();
@@ -159,7 +156,7 @@ export default function SettingsPage() {
   };
 
   const handleSavePrefs = () => {
-    savePreferences({ delayMs, sendAsAlbum, albumSize });
+    savePreferences({ delayMs: 0, sendAsAlbum, albumSize });
     toast.success("Tetapan penghantaran disimpan");
   };
 
@@ -381,7 +378,7 @@ export default function SettingsPage() {
                   Tetapan Lalai Penghantaran
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Digunakan secara automatik di halaman Hantar.
+                  Telegram menentukan tempoh menunggu apabila had kadar dicapai.
                 </p>
               </div>
             </div>
@@ -403,13 +400,6 @@ export default function SettingsPage() {
                 <Slider min={2} max={10} step={1} value={[albumSize]} onValueChange={([v]) => setAlbumSize(v)} />
               </div>
 
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs">
-                  <span className="font-medium text-slate-700">Jeda Lalai antara hantaran</span>
-                  <span className="font-semibold text-sky-700 tabular-nums">{delayMs}ms</span>
-                </div>
-                <Slider min={500} max={5000} step={100} value={[delayMs]} onValueChange={([v]) => setDelayMs(v)} />
-              </div>
             </div>
 
             <Button onClick={handleSavePrefs} className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white">

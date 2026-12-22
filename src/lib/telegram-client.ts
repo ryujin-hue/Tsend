@@ -31,18 +31,17 @@ interface TelegramApiResult<T> {
   };
 }
 
-function isRetryableTelegramError(error: TelegramApiResult<unknown>): boolean {
-  // Retry only explicit rate-limit responses. A server/network failure can
-  // happen after Telegram accepted a send, so retrying could duplicate it.
-  return error.error_code === 429;
+function getRetryDelay(error: TelegramApiResult<unknown>): number | null {
+  const retryAfter = error.parameters?.retry_after;
+  if (error.error_code !== 429 || typeof retryAfter !== "number" || !Number.isFinite(retryAfter) || retryAfter < 0) {
+    return null;
+  }
+  // Telegram is the sole source of the wait duration. Do not clamp or invent a fallback.
+  return retryAfter * 1000;
 }
 
-function getRetryDelay(error: TelegramApiResult<unknown>, attempt: number): number {
-  const retryAfter = error.parameters?.retry_after;
-  if (typeof retryAfter === "number" && Number.isFinite(retryAfter)) {
-    return Math.min(Math.max(retryAfter * 1000, 1000), 60_000);
-  }
-  return Math.min(1200 * attempt, 5000);
+function isRetryableTelegramError(error: TelegramApiResult<unknown>): boolean {
+  return getRetryDelay(error) !== null;
 }
 
 let proxyAvailable: boolean | null = null;
@@ -216,8 +215,9 @@ export async function sendFileToTopic(
       formData,
     });
     if (res.ok && res.result?.message_id) return res.result.message_id;
-    if (res.error_code === 429 && attempt < 3) {
-      await sleep(getRetryDelay(res, attempt));
+    const retryDelay = getRetryDelay(res);
+    if (retryDelay !== null && attempt < 3) {
+      await sleep(retryDelay);
       continue;
     }
     throw new Error(res.description || `Telegram gagal menghantar ${file.name}`);
@@ -326,6 +326,22 @@ export async function executeSendJob(
     job.failedSends = job.records.filter((r) => r.status === "failed").length;
   };
 
+  const waitForTelegramRateLimit = async (error: TelegramApiResult<unknown>, target: string): Promise<boolean> => {
+    const retryDelay = getRetryDelay(error);
+    if (retryDelay === null) return false;
+    const seconds = Math.ceil(retryDelay / 1000);
+    options.onUpdate(
+      { ...job, records: job.records.map((record) => ({ ...record })) },
+      {
+        msg: `Telegram meminta jeda ${seconds}s sebelum mencuba semula ${target}.`,
+        status: "info",
+        time: new Date().toLocaleTimeString(),
+      }
+    );
+    await sleep(retryDelay);
+    return !options.shouldCancel();
+  };
+
   const pendingRecords = job.records.filter((r) => r.status === "pending");
 
   if (job.sendAsAlbum && pendingRecords.length > 1) {
@@ -348,9 +364,6 @@ export async function executeSendJob(
         // If only 1 item left in batch, send as single photo
         if (batch.length === 1) {
           await sendSingleRecord(batch[0]);
-          if (i + batchSize < groupRecords.length && !options.shouldCancel()) {
-            await sleep(job.delayMs);
-          }
           continue;
         }
 
@@ -392,8 +405,8 @@ export async function executeSendJob(
               { httpMethod: "POST", formData }
             );
             if (res.ok || !isRetryableTelegramError(res) || attempt === 3) break;
-            await sleep(getRetryDelay(res, attempt));
-            if (options.shouldCancel()) break;
+            const canContinue = await waitForTelegramRateLimit(res, "album");
+            if (!canContinue) break;
           }
 
           if (!res?.ok) {
@@ -443,14 +456,12 @@ export async function executeSendJob(
           );
         }
 
-        if (!options.shouldCancel()) await sleep(job.delayMs);
       }
     }
   } else {
     for (const rec of pendingRecords) {
       if (options.shouldCancel()) break;
       await sendSingleRecord(rec);
-      if (!options.shouldCancel()) await sleep(job.delayMs);
     }
   }
 
@@ -492,8 +503,9 @@ export async function executeSendJob(
         if (!res.ok) {
           lastError = res.description || "Gagal menghantar gambar";
           if (isRetryableTelegramError(res) && attempt < 3) {
-            await sleep(getRetryDelay(res, attempt));
-            continue;
+            const canContinue = await waitForTelegramRateLimit(res, "gambar");
+            if (canContinue) continue;
+            break;
           }
           break;
         }

@@ -99,7 +99,6 @@ export default function SendPage() {
   // Settings
   const [sendAsAlbum, setSendAsAlbum] = useState(true);
   const [albumSize, setAlbumSize] = useState(10);
-  const [delayMs, setDelayMs] = useState(1200);
   const [caption, setCaption] = useState("");
   const [watermarkEnabled, setWatermarkEnabled] = useState(false);
   const [watermarkText, setWatermarkText] = useState("@username");
@@ -122,7 +121,6 @@ export default function SendPage() {
     const prefs = getPreferences();
     setSendAsAlbum(prefs.sendAsAlbum);
     setAlbumSize(prefs.albumSize);
-    setDelayMs(prefs.delayMs);
     setHasToken(Boolean(getStoredBotToken()));
     try {
       const savedPresets = JSON.parse(localStorage.getItem("tsend_caption_presets_v1") || "[]") as CaptionPreset[];
@@ -251,7 +249,7 @@ export default function SendPage() {
       groups: pickedGroups,
       sendAsAlbum,
       albumSize,
-      delayMs,
+      delayMs: 0,
       caption: caption.trim() || null,
       watermark: { enabled: watermarkEnabled, text: watermarkText, position: watermarkPosition, opacity: watermarkOpacity },
       topicByGroup: Object.fromEntries(pickedGroups.map((group) => [group.id, topicSelections[group.id] && topicSelections[group.id] !== "general" ? Number(topicSelections[group.id]) : null])),
@@ -586,7 +584,7 @@ export default function SendPage() {
                 3. Tetapan Penghantaran
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Sesuaikan mod album, jeda masa dan kapsyen.
+                Sesuaikan mod album, topik dan kapsyen.
               </p>
             </div>
 
@@ -639,22 +637,6 @@ export default function SendPage() {
                 />
               </div>
             )}
-
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs">
-                <span className="font-medium text-slate-700 flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-slate-400" /> Jeda antara hantaran
-                </span>
-                <span className="font-semibold text-sky-700 tabular-nums">{delayMs}ms</span>
-              </div>
-              <Slider
-                min={500}
-                max={5000}
-                step={100}
-                value={[delayMs]}
-                onValueChange={([v]) => setDelayMs(v)}
-              />
-            </div>
 
             <div className="space-y-2">
               <label className="text-xs font-medium text-slate-700">Kapsyen (HTML Telegram)</label>
