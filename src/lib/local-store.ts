@@ -13,6 +13,7 @@ export interface StoredGroup {
 export interface StoredImageRecord {
   id: string;
   fileName: string;
+  folderPath?: string | null;
   mimeType: string;
   fileSize: number;
   width: number | null;
@@ -28,6 +29,7 @@ export interface StoredImageRecord {
 export interface ImageItem {
   id: string;
   fileName: string;
+  folderPath?: string | null;
   mimeType: string;
   fileSize: number;
   width: number | null;
@@ -49,6 +51,7 @@ export interface SendRecordItem {
   groupType: string;
   imageId: string;
   imageName: string;
+  messageThreadId?: number | null;
   status: "pending" | "sent" | "failed";
   telegramMsgId?: string | null;
   errorMessage?: string | null;
@@ -227,6 +230,7 @@ export function createJob(input: {
         groupType: grp.type,
         imageId: img.id,
         imageName: img.fileName,
+        messageThreadId: input.topicByGroup?.[grp.id] ?? null,
         status: "pending",
         telegramMsgId: null,
         errorMessage: null,
@@ -381,6 +385,7 @@ export async function addImageFiles(
     const record: StoredImageRecord = {
       id: uid("img"),
       fileName: file.name,
+      folderPath: (file as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/").slice(0, -1).join("/") || null,
       mimeType: file.type || "image/jpeg",
       fileSize: file.size,
       width,
@@ -438,6 +443,7 @@ export function toImageItem(record: StoredImageRecord): ImageItem {
   return {
     id: record.id,
     fileName: record.fileName,
+    folderPath: record.folderPath ?? null,
     mimeType: record.mimeType,
     fileSize: record.fileSize,
     width: record.width,
