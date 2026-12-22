@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { getStoredBotToken } from "@/lib/client-token";
 import { getGroups, type StoredGroup } from "@/lib/local-store";
@@ -452,7 +453,7 @@ export default function ZipStudioPage() {
             </label>
             <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
               <span className="min-w-0"><span className="block text-xs font-semibold text-slate-800">Cipta Topic automatik mengikut nama folder</span><span className="block text-[11px] text-slate-500">Fail dalam subfolder dihantar ke Topic folder; fail akar ke General.</span></span>
-              <input type="checkbox" checked={autoTopicsByFolder} onChange={(event) => setAutoTopicsByFolder(event.target.checked)} disabled={busy} className="h-4 w-4 accent-sky-600" />
+              <Switch checked={autoTopicsByFolder} onCheckedChange={setAutoTopicsByFolder} disabled={busy} />
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <Input value={topicName} onChange={(event) => setTopicName(event.target.value)} maxLength={128} placeholder="Nama Topic baharu..." disabled={busy} className="h-11 min-w-0 flex-1 rounded-xl text-sm" />

@@ -326,7 +326,7 @@ export default function SendPage() {
                 </Badge>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <input ref={folderInputRef} type="file" multiple className="hidden" onChange={async (event) => {
+                <Input ref={folderInputRef} type="file" multiple className="hidden" onChange={async (event) => {
                   const files = Array.from(event.target.files || []);
                   event.target.value = "";
                   if (!files.length) return;

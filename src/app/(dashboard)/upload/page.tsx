@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
 import { cn, formatFileSize } from "@/lib/utils";
 import { toast } from "sonner";
 import { ALLOWED_TYPES, MAX_FILE_SIZE } from "@/lib/config";
@@ -179,10 +180,10 @@ export default function UploadPage() {
         <p className="text-xs text-slate-500 mt-1.5">
           Menyokong JPEG, PNG, GIF & WEBP. Fail besar boleh dioptimumkan sebelum disimpan.
         </p>
-        <label className="mt-4 inline-flex items-center gap-2 text-sm text-slate-700" onClick={(event) => event.stopPropagation()}>
-          <input type="checkbox" checked={optimizeLarge} onChange={(event) => setOptimizeLarge(event.target.checked)} className="h-4 w-4 accent-sky-600" />
-          Optimumkan gambar besar (&gt; 10MB) secara automatik
-        </label>
+        <div className="mt-4 flex items-center justify-center gap-3 text-sm text-slate-700" onClick={(event) => event.stopPropagation()}>
+          <Switch checked={optimizeLarge} onCheckedChange={setOptimizeLarge} />
+          <span>Optimumkan gambar besar (&gt; 10MB) secara automatik</span>
+        </div>
       </div>
 
       {/* Queue */}
