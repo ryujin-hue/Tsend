@@ -17,7 +17,7 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { cn, formatFileSize } from "@/lib/utils";
 import { toast } from "sonner";
-import { ALLOWED_TYPES, MAX_FILE_SIZE } from "@/lib/config";
+import { ALLOWED_TYPES, MAX_FILE_SIZE, MAX_VIDEO_SIZE } from "@/lib/config";
 import { addImageFiles } from "@/lib/local-store";
 
 interface QueuedFile {
@@ -43,8 +43,12 @@ export default function UploadPage() {
         toast.error(`Format tidak disokong: ${file.name}`);
         continue;
       }
-      if (file.size > MAX_FILE_SIZE && !optimizeLarge) {
-        toast.error(`Saiz melebihi 10MB: ${file.name}`);
+      if (file.type === "video/mp4" && file.size > MAX_VIDEO_SIZE) {
+        toast.error(`Video melebihi had 50MB: ${file.name}`);
+        continue;
+      }
+      if (file.type.startsWith("image/") && file.size > MAX_FILE_SIZE && !optimizeLarge) {
+        toast.error(`Saiz gambar melebihi 10MB: ${file.name}`);
         continue;
       }
       next.push({
@@ -95,7 +99,7 @@ export default function UploadPage() {
           pending.some((p) => p.id === f.id) ? { ...f, status: "completed" } : f
         )
       );
-      toast.success(`${pending.length} gambar berjaya disimpan dalam pelayar anda!`);
+      toast.success(`${pending.length} fail media berjaya disimpan dalam pelayar anda!`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Gagal menyimpan gambar";
       setFiles((prev) =>
@@ -119,7 +123,7 @@ export default function UploadPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Muat Naik Gambar
+            Muat Naik Media
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Gambar disimpan terus dalam IndexedDB pelayar anda — pantas, percuma dan peribadi.
@@ -164,7 +168,7 @@ export default function UploadPage() {
           ref={inputRef}
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/gif,image/webp"
+          accept="image/jpeg,image/png,image/gif,image/webp,video/mp4"
           className="hidden"
           onChange={(e) => {
             if (e.target.files) enqueueFiles(Array.from(e.target.files));
@@ -175,10 +179,10 @@ export default function UploadPage() {
           <ImagePlus className="h-7 w-7" />
         </div>
         <h2 className="text-base font-semibold text-slate-900">
-          Seret & lepas gambar di sini, atau klik untuk memilih
+          Seret & lepas gambar atau video di sini, atau klik untuk memilih
         </h2>
         <p className="text-xs text-slate-500 mt-1.5">
-          Menyokong JPEG, PNG, GIF & WEBP. Fail besar boleh dioptimumkan sebelum disimpan.
+          Menyokong JPEG, PNG, GIF, WEBP & MP4 (video sehingga 50MB). Gambar besar boleh dioptimumkan sebelum disimpan.
         </p>
         <div className="mt-4 flex items-center justify-center gap-3 text-sm text-slate-700" onClick={(event) => event.stopPropagation()}>
           <Switch checked={optimizeLarge} onCheckedChange={setOptimizeLarge} />
@@ -246,11 +250,11 @@ export default function UploadPage() {
                 key={item.id}
                 className="flex items-center gap-3 p-3 rounded-xl border border-slate-200/80 bg-slate-50/40"
               >
-                <img
-                  src={item.preview}
-                  alt={item.file.name}
-                  className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0"
-                />
+                {item.file.type.startsWith("video/") ? (
+                  <video src={item.preview} muted playsInline className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0" />
+                ) : (
+                  <img src={item.preview} alt={item.file.name} className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0" />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-slate-900 truncate">
                     {item.file.name}
