@@ -340,6 +340,12 @@ async function createThumbnailAndMeta(file: File): Promise<{
   width: number | null;
   height: number | null;
 }> {
+  // Videos use their original preview URL in the gallery. Do not decode them
+  // as images or store a second full-size copy as a fake thumbnail.
+  if (file.type.startsWith("video/")) {
+    return { thumbnailBlob: new Blob([], { type: "image/jpeg" }), width: null, height: null };
+  }
+
   if (typeof document === "undefined") {
     return { thumbnailBlob: file, width: null, height: null };
   }
