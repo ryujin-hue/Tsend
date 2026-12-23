@@ -450,7 +450,9 @@ export async function executeSendJob(
             if (!canContinue) break;
           }
 
-          if (options.shouldCancel()) break;
+          // A request already accepted by Telegram must still be recorded as sent,
+          // even if the user pressed Cancel while the network request was in flight.
+          if (!res?.ok && options.shouldCancel()) break;
           if (!res?.ok) {
             throw new Error(res?.description || "Gagal menghantar album");
           }
