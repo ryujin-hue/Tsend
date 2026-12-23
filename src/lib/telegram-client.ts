@@ -202,7 +202,7 @@ export async function sendFileToTopic(
   const formData = new FormData();
   formData.append("chat_id", chatId);
   if (messageThreadId !== null) formData.append("message_thread_id", String(messageThreadId));
-  formData.append(sendAsPhoto ? "photo" : "document", file, file.name);
+  formData.append(sendAsPhoto ? "photo" : sendAsVideo ? "video" : "document", file, file.name);
   const cleanCaption = (caption || "").slice(0, 1024);
   if (cleanCaption) {
     formData.append("caption", cleanCaption);
@@ -243,7 +243,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise<Blob> {
-  if (!settings?.enabled || (settings.mode !== "logo" && !settings.text.trim()) || typeof document === "undefined") return blob;
+  if (!blob.type.startsWith("image/") || !settings?.enabled || (settings.mode !== "logo" && !settings.text.trim()) || typeof document === "undefined") return blob;
   const bitmap = await createImageBitmap(blob);
   try {
     const canvas = document.createElement("canvas");
@@ -413,7 +413,7 @@ export async function executeSendJob(
                 ? (job.caption ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1) : img.caption || undefined)
                 : undefined;
             media.push({
-              type: "photo",
+              type: img.mimeType === "video/mp4" ? "video" : "photo",
               media: `attach://${fieldName}`,
               ...(itemCaption ? { caption: itemCaption, parse_mode: "HTML" } : {}),
             });
@@ -508,7 +508,8 @@ export async function executeSendJob(
         }
         const uploadBlob = await applyWatermark(img.blob, job.watermark);
         const uploadFile = toUploadFile(uploadBlob, img.fileName);
-        formData.append("photo", uploadFile, uploadFile.name);
+        const isVideo = img.mimeType === "video/mp4";
+        formData.append(isVideo ? "video" : "photo", uploadFile, uploadFile.name);
         const caption = job.caption
           ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1)
           : img.caption || "";
@@ -519,7 +520,7 @@ export async function executeSendJob(
 
         const res = await callTelegram<{ message_id: number }>(
           botToken,
-          "sendPhoto",
+          isVideo ? "sendVideo" : "sendPhoto",
           { httpMethod: "POST", formData }
         );
 
