@@ -26,7 +26,7 @@ Tsend ialah aplikasi web berasaskan **Next.js 15, React 19 dan TypeScript** untu
 ## Ciri utama
 
 ### Penghantaran Telegram
-- Hantar imej ke Telegram Group atau Channel yang telah didaftarkan.
+- Hantar imej dan video MP4 ke Telegram Group atau Channel yang telah didaftarkan.
 - Pilih destinasi **Forum Topic bagi setiap group** sebelum penghantaran.
 - Hantar sebagai album dengan saiz album yang boleh dikonfigurasi.
 - Tetapkan caption, gunakan preset caption dan pemboleh ubah nama fail/nombor.
@@ -80,7 +80,7 @@ Tsend tidak memerlukan akaun aplikasi, pangkalan data pusat atau kata laluan pen
 - **Pengasingan:** data setempat tidak disegerakkan secara automatik antara peranti atau pelayar.
 - **Sandaran:** gunakan fungsi eksport workspace dalam Settings untuk menyimpan data konfigurasi yang disokong. Import sandaran pada pelayar lain jika perlu.
 
-Cloudflare Pages Function di `functions/api/telegram/[method].ts` bertindak sebagai proksi kepada Telegram Bot API. Elakkan meletakkan Bot Token dalam kod sumber, URL, screenshot awam atau log.
+Cloudflare Pages Function di `functions/api/telegram/[method].ts` bertindak sebagai proksi kepada Telegram Bot API, termasuk `sendPhoto`, `sendVideo`, `sendDocument` dan `sendMediaGroup`. Elakkan meletakkan Bot Token dalam kod sumber, URL, screenshot awam atau log.
 
 ## Keperluan
 
