@@ -387,9 +387,18 @@ export async function executeSendJob(
       if (options.shouldCancel()) break;
       const batchSize = Math.min(Math.max(2, job.albumSize), 10);
 
+      const totalBatches = Math.ceil(groupRecords.length / batchSize);
       for (let i = 0; i < groupRecords.length; i += batchSize) {
         if (options.shouldCancel()) break;
         const batch = groupRecords.slice(i, i + batchSize);
+        options.onUpdate(
+          { ...job, records: job.records.map((record) => ({ ...record })) },
+          {
+            msg: `Menyediakan batch ${Math.floor(i / batchSize) + 1}/${totalBatches} (${batch.length} media) untuk "${batch[0].groupTitle}"...`,
+            status: "info",
+            time: new Date().toLocaleTimeString(),
+          }
+        );
 
         // If only 1 item left in batch, send as single photo
         if (batch.length === 1) {
@@ -460,7 +469,7 @@ export async function executeSendJob(
           options.onUpdate(
             { ...job, records: job.records.map((r) => ({ ...r })) },
             {
-              msg: `Album (${batch.length} gambar) dihantar ke "${batch[0].groupTitle}"`,
+              msg: `Album (${batch.length} media) dihantar ke "${batch[0].groupTitle}"`,
               status: "sent",
               time: new Date().toLocaleTimeString(),
             }
