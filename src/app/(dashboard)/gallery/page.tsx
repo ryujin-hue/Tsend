@@ -84,7 +84,7 @@ export default function GalleryPage() {
         img.fileName.toLowerCase().includes(q) ||
         (img.caption ?? "").toLowerCase().includes(q);
       const matchStatus = status === "all" || img.status === status;
-      const isVideo = img.mimeType.startsWith("video/") || /\\.mp4$/i.test(img.fileName);
+      const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
       const matchType = mediaType === "all" || (mediaType === "videos" ? isVideo : !isVideo);
       return matchSearch && matchStatus && matchType;
     });
@@ -232,8 +232,8 @@ export default function GalleryPage() {
       <div className="flex flex-wrap items-center gap-2">
         {([
           { value: "all", label: `Semua (${items.length})` },
-          { value: "images", label: `Images (${items.filter((item) => !item.mimeType.startsWith("video/") && !/\\.mp4$/i.test(item.fileName)).length})` },
-          { value: "videos", label: `Videos (${items.filter((item) => item.mimeType.startsWith("video/") || /\\.mp4$/i.test(item.fileName)).length})` },
+          { value: "images", label: `Images (${items.filter((item) => !item.mimeType.startsWith("video/") && !/\.mp4$/i.test(item.fileName)).length})` },
+          { value: "videos", label: `Videos (${items.filter((item) => item.mimeType.startsWith("video/") || /\.mp4$/i.test(item.fileName)).length})` },
         ] as const).map((tab) => (
           <Button key={tab.value} type="button" size="sm" variant={mediaType === tab.value ? "default" : "outline"} onClick={() => setMediaType(tab.value)} className={cn("rounded-xl", mediaType === tab.value && "bg-sky-600 text-white hover:bg-sky-700")}>
             {tab.label}
