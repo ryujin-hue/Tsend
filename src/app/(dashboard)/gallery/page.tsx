@@ -362,10 +362,10 @@ export default function GalleryPage() {
         open={Boolean(activePreview)}
         onOpenChange={(open) => !open && setPreviewIdx(null)}
       >
-        <DialogContent className="max-w-3xl p-0 overflow-hidden rounded-2xl">
+        <DialogContent className="max-w-3xl max-h-[88dvh] overflow-y-auto p-0 rounded-2xl">
           {activePreview && (
             <div className="grid grid-cols-1 md:grid-cols-5">
-              <div className="md:col-span-3 bg-slate-950 flex items-center justify-center relative min-h-[280px] max-h-[70vh]">
+              <div className="md:col-span-3 bg-slate-950 flex items-center justify-center relative min-h-[180px] max-h-[58dvh] p-8 sm:p-4">
                 {activePreview.mimeType.startsWith("video/") || /\.mp4$/i.test(activePreview.fileName) ? (
                   <video
                     key={activePreview.id}
@@ -373,7 +373,7 @@ export default function GalleryPage() {
                     controls
                     playsInline
                     preload="metadata"
-                    className="max-h-[70vh] w-full object-contain"
+                    className="max-h-[50dvh] sm:max-h-[54dvh] max-w-full w-auto object-contain"
                     aria-label={activePreview.fileName}
                   >
                     Pelayar anda tidak menyokong main balik video ini.
@@ -382,7 +382,7 @@ export default function GalleryPage() {
                   <img
                     src={activePreview.previewUrl}
                     alt={activePreview.fileName}
-                    className="max-h-[70vh] w-full object-contain"
+                    className="max-h-[50dvh] sm:max-h-[54dvh] max-w-full w-auto object-contain"
                   />
                 )}
                 {previewIdx !== null && previewIdx > 0 && (
