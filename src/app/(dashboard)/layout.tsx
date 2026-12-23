@@ -102,8 +102,8 @@ export default function DashboardLayout({
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors",
                 isActive
-                  ? "bg-sky-50 text-sky-700"
-                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  ? "bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-800 shadow-sm ring-1 ring-sky-100"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
               )}
             >
               <item.icon
@@ -177,7 +177,7 @@ export default function DashboardLayout({
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-xl border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shadow-[0_2px_12px_rgba(15,23,42,0.025)]">
           <div className="flex items-center gap-3 min-w-0">
             <Link href="/" className="lg:hidden flex items-center justify-center shrink-0" aria-label="Tsend — Utama">
               <img src="/brand/tsend-app-icon.svg" alt="Tsend" className="h-9 w-9 object-contain" />
@@ -229,7 +229,7 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 lg:pb-8 sm:pt-8 animate-panel-in">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8 sm:pt-8 animate-panel-in">
           {children}
         </main>
         <nav aria-label="Navigasi mudah alih" className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
@@ -242,7 +242,7 @@ export default function DashboardLayout({
             ].map((item) => {
               const active = item.href === "/" ? pathname === "/" : pathname?.startsWith(item.href);
               return (
-                <Link key={item.href} href={item.href} className={cn("flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-sky-700" : "text-slate-500")}>
+                <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn("mx-1 my-1 flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors", active ? "bg-sky-50 text-sky-800" : "text-slate-500 hover:bg-slate-50")}>
                   <item.icon className={cn("h-5 w-5", active ? "text-sky-600" : "text-slate-400")} />
                   {item.label}
                 </Link>
