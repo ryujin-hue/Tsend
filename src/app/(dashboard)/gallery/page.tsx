@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
+  Film,
   Send,
   Loader2,
 } from "lucide-react";
@@ -158,7 +159,7 @@ export default function GalleryPage() {
             Gallery
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            {items.length} gambar disimpan secara lokal dalam pelayar anda.
+            {items.length} media disimpan secara lokal dalam pelayar anda.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -275,6 +276,7 @@ export default function GalleryPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           {filtered.map((img, idx) => {
             const isSelected = selectedIds.includes(img.id);
+            const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
             return (
               <div
                 key={img.id}
@@ -287,11 +289,27 @@ export default function GalleryPage() {
                   className="relative aspect-square bg-slate-100 cursor-pointer overflow-hidden"
                   onClick={() => setPreviewIdx(idx)}
                 >
-                  <img
-                    src={img.thumbnailUrl}
-                    alt={img.fileName}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
+                  {isVideo ? (
+                    <div className="relative w-full h-full bg-slate-950">
+                      <video
+                        src={img.previewUrl}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="w-full h-full object-cover"
+                        aria-label={`Pratonton ${img.fileName}`}
+                      />
+                      <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <span className="rounded-full bg-black/60 p-3 text-white"><Film className="h-6 w-6" /></span>
+                      </span>
+                    </div>
+                  ) : (
+                    <img
+                      src={img.thumbnailUrl}
+                      alt={img.fileName}
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -348,11 +366,25 @@ export default function GalleryPage() {
           {activePreview && (
             <div className="grid grid-cols-1 md:grid-cols-5">
               <div className="md:col-span-3 bg-slate-950 flex items-center justify-center relative min-h-[280px] max-h-[70vh]">
-                <img
-                  src={activePreview.previewUrl}
-                  alt={activePreview.fileName}
-                  className="max-h-[70vh] w-full object-contain"
-                />
+                {activePreview.mimeType.startsWith("video/") || /\.mp4$/i.test(activePreview.fileName) ? (
+                  <video
+                    key={activePreview.id}
+                    src={activePreview.previewUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="max-h-[70vh] w-full object-contain"
+                    aria-label={activePreview.fileName}
+                  >
+                    Pelayar anda tidak menyokong main balik video ini.
+                  </video>
+                ) : (
+                  <img
+                    src={activePreview.previewUrl}
+                    alt={activePreview.fileName}
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                )}
                 {previewIdx !== null && previewIdx > 0 && (
                   <button
                     onClick={() => setPreviewIdx(previewIdx - 1)}
