@@ -10,6 +10,7 @@ import {
   AlertCircle,
   ArrowRight,
   ImagePlus,
+  FolderOpen,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export default function UploadPage() {
   const [progress, setProgress] = useState(0);
   const [optimizeLarge, setOptimizeLarge] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const enqueueFiles = (incoming: File[]) => {
     const next: QueuedFile[] = [];
@@ -165,6 +167,18 @@ export default function UploadPage() {
         )}
       >
         <input
+          ref={folderInputRef}
+          type="file"
+          multiple
+          accept="image/jpeg,image/png,image/gif,image/webp,video/mp4"
+          className="hidden"
+          {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
+          onChange={(e) => {
+            if (e.target.files) enqueueFiles(Array.from(e.target.files));
+            e.target.value = "";
+          }}
+        />
+        <input
           ref={inputRef}
           type="file"
           multiple
@@ -182,9 +196,15 @@ export default function UploadPage() {
           Seret & lepas gambar atau video di sini, atau klik untuk memilih
         </h2>
         <p className="text-xs text-slate-500 mt-1.5">
-          Menyokong JPEG, PNG, GIF, WEBP & MP4 (video sehingga 50MB). Gambar besar boleh dioptimumkan sebelum disimpan.
+          Menyokong JPEG, PNG, GIF, WEBP & MP4 (video sehingga 50MB). Pilih banyak fail atau satu folder; struktur subfolder dikekalkan.
         </p>
-        <div className="mt-4 flex items-center justify-center gap-3 text-sm text-slate-700" onClick={(event) => event.stopPropagation()}>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2" onClick={(event) => event.stopPropagation()}>
+          <Button type="button" variant="outline" size="sm" className="rounded-xl bg-white" onClick={() => folderInputRef.current?.click()}>
+            <FolderOpen className="mr-1.5 h-4 w-4" /> Pilih Folder
+          </Button>
+          <span className="text-xs text-slate-500">Fail akan diasingkan automatik mengikut jenis media.</span>
+        </div>
+        <div className="mt-3 flex items-center justify-center gap-3 text-sm text-slate-700" onClick={(event) => event.stopPropagation()}>
           <Switch checked={optimizeLarge} onCheckedChange={setOptimizeLarge} />
           <span>Optimumkan gambar besar (&gt; 10MB) secara automatik</span>
         </div>
