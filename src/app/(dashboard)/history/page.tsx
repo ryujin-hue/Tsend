@@ -13,6 +13,9 @@ import {
   TrendingUp,
   Send,
   Loader2,
+  Ban,
+  Activity,
+  Image as ImageIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +35,7 @@ import {
   getJobs,
   type SendJobItem,
 } from "@/lib/local-store";
-import { executeSendJob } from "@/lib/telegram-client";
+import { executeSendJob, requestCancelSendJob } from "@/lib/telegram-client";
 
 export default function HistoryPage() {
   const [jobs, setJobs] = useState<SendJobItem[]>([]);
@@ -40,12 +43,25 @@ export default function HistoryPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedJob, setSelectedJob] = useState<SendJobItem | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const load = () => setJobs(getJobs());
 
   useEffect(() => {
     load();
+    const refresh = window.setInterval(load, 1000);
+    const onStorage = (event: StorageEvent) => { if (event.key?.startsWith("tsend_jobs")) load(); };
+    window.addEventListener("storage", onStorage);
+    return () => { window.clearInterval(refresh); window.removeEventListener("storage", onStorage); };
   }, []);
+
+  const handleCancel = (job: SendJobItem) => {
+    if (job.status !== "processing") return;
+    setCancellingId(job.id);
+    requestCancelSendJob(job.id);
+    toast.info("Permintaan batal dihantar. Batch yang sedang berjalan mungkin selesai dahulu.");
+    window.setTimeout(() => { load(); setCancellingId(null); }, 900);
+  };
 
   const stats = useMemo(() => {
     const startOfToday = new Date();
@@ -139,19 +155,22 @@ export default function HistoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="relative overflow-hidden rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 via-white to-indigo-50 p-5 sm:p-6 shadow-sm">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700"><Activity className="h-3 w-3" /> Activity Center</span>
+          <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">
             Sejarah Penghantaran
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Semua rekod penghantaran disimpan peribadi dalam pelayar anda.
+          <p className="text-sm text-slate-600 mt-1 max-w-xl">
+            Pantau status, semak setiap media dan batalkan tugasan yang masih berjalan.
           </p>
         </div>
-        <Button onClick={handleExport} variant="outline" className="rounded-xl bg-white">
+        <Button onClick={handleExport} variant="outline" className="h-11 rounded-xl bg-white/90 shadow-sm">
           <Download className="h-4 w-4 mr-1.5" />
           Eksport CSV
         </Button>
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -236,6 +255,7 @@ export default function HistoryPage() {
                   <Progress value={pct} className="mt-2 h-1.5" />
                   {job.failedSends > 0 && <p className="mt-2 text-xs font-medium text-rose-600">{job.failedSends} gagal</p>}
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    {job.status === "processing" && <Button size="sm" variant="outline" disabled={cancellingId === job.id} onClick={() => handleCancel(job)} className="h-10 rounded-lg border-rose-200 text-xs text-rose-600 hover:bg-rose-50">{cancellingId === job.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Ban className="mr-1 h-3.5 w-3.5" />}{cancellingId === job.id ? "Membatalkan..." : "Batal / Cancel"}</Button>}
                     {job.failedSends > 0 && <Button size="sm" variant="outline" disabled={retryingId === job.id} onClick={() => handleRetry(job)} className="h-10 rounded-lg text-xs">{retryingId === job.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1 h-3.5 w-3.5" />}Cuba Semula</Button>}
                     <Button size="sm" variant="ghost" onClick={() => setSelectedJob(job)} className="h-10 rounded-lg text-xs"><Eye className="mr-1 h-3.5 w-3.5" />Butiran</Button>
                   </div>
@@ -292,6 +312,7 @@ export default function HistoryPage() {
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {job.status === "processing" && <Button size="sm" variant="outline" disabled={cancellingId === job.id} onClick={() => handleCancel(job)} className="h-8 rounded-lg border-rose-200 text-xs text-rose-600 hover:bg-rose-50">{cancellingId === job.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Ban className="mr-1 h-3.5 w-3.5" />}Batal</Button>}
                           {job.failedSends > 0 && (
                             <Button
                               size="sm"
@@ -346,6 +367,7 @@ export default function HistoryPage() {
                   {selectedJob.status}
                 </Badge>
               </div>
+              {selectedJob.status === "processing" && <Button type="button" onClick={() => handleCancel(selectedJob)} disabled={cancellingId === selectedJob.id} className="w-full rounded-xl bg-rose-600 text-white hover:bg-rose-700">{cancellingId === selectedJob.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Ban className="mr-2 h-4 w-4" />}Batal / Cancel Penghantaran</Button>}
               <div className="max-h-80 overflow-y-auto scrollbar-thin divide-y divide-slate-100 border border-slate-200/80 rounded-xl">
                 {selectedJob.records.map((r) => (
                   <div key={r.id} className="px-4 py-3 flex items-start justify-between gap-3 text-xs">
