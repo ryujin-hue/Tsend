@@ -428,7 +428,6 @@ export async function executeSendJob(
 
           formData.append("media", JSON.stringify(media));
           let res: TelegramApiResult<Array<{ message_id: number }>> | null = null;
-          let rateLimitRetries = 0;
           while (!options.shouldCancel()) {
             res = await callTelegram<Array<{ message_id: number }>>(
               botToken,
@@ -436,7 +435,6 @@ export async function executeSendJob(
               { httpMethod: "POST", formData }
             );
             if (res.ok || !isRetryableTelegramError(res)) break;
-            rateLimitRetries += 1;
             const canContinue = await waitForTelegramRateLimit(res, "album");
             if (!canContinue) break;
           }
@@ -543,7 +541,7 @@ export async function executeSendJob(
         if (!res.ok) {
           lastError = res.description || "Gagal menghantar gambar";
           if (isRetryableTelegramError(res)) {
-            const canContinue = await waitForTelegramRateLimit(res, "fail");
+            const canContinue = await waitForTelegramRateLimit(res, "media");
             if (canContinue) continue;
             break;
           }
