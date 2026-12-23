@@ -3,6 +3,7 @@ const ALLOWED_METHODS = new Set([
   "getUpdates",
   "sendMessage",
   "sendPhoto",
+  "sendVideo",
   "sendDocument",
   "sendMediaGroup",
   "createForumTopic",
@@ -10,7 +11,8 @@ const ALLOWED_METHODS = new Set([
 
 const READ_METHODS = new Set(["getMe", "getUpdates"]);
 const MAX_JSON_BYTES = 1024 * 1024;
-const MAX_MULTIPART_BYTES = 50 * 1024 * 1024;
+// Allow multipart boundaries and metadata around a maximum-size 50 MiB media file.
+const MAX_MULTIPART_BYTES = 52 * 1024 * 1024;
 
 interface PagesContext {
   request: Request;
