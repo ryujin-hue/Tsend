@@ -383,8 +383,10 @@ export async function executeSendJob(
       byGroup.set(rec.groupId, list);
     }
 
-    for (const [, groupRecords] of byGroup) {
-      if (options.shouldCancel()) break;
+    // Fan out to every selected group concurrently. Each group keeps its own
+    // sequential album queue so Telegram receives batches in order per chat.
+    await Promise.all(Array.from(byGroup.values(), async (groupRecords) => {
+      if (options.shouldCancel()) return;
       const batchSize = Math.min(Math.max(2, job.albumSize), 10);
 
       const totalBatches = Math.ceil(groupRecords.length / batchSize);
@@ -501,7 +503,7 @@ export async function executeSendJob(
         }
 
       }
-    }
+    }));
   } else {
     for (const rec of pendingRecords) {
       if (options.shouldCancel()) break;
