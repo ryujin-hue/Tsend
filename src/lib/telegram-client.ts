@@ -362,7 +362,13 @@ export async function executeSendJob(
         time: new Date().toLocaleTimeString(),
       }
     );
-    await sleep(retryDelay);
+    // Wait in short slices so the user can cancel even when Telegram
+    // returns a long retry_after value.
+    const deadline = Date.now() + retryDelay;
+    while (Date.now() < deadline) {
+      if (options.shouldCancel()) return false;
+      await sleep(Math.min(1000, deadline - Date.now()));
+    }
     return !options.shouldCancel();
   };
 
@@ -422,17 +428,20 @@ export async function executeSendJob(
 
           formData.append("media", JSON.stringify(media));
           let res: TelegramApiResult<Array<{ message_id: number }>> | null = null;
-          for (let attempt = 1; attempt <= 3; attempt++) {
+          let rateLimitRetries = 0;
+          while (!options.shouldCancel()) {
             res = await callTelegram<Array<{ message_id: number }>>(
               botToken,
               "sendMediaGroup",
               { httpMethod: "POST", formData }
             );
-            if (res.ok || !isRetryableTelegramError(res) || attempt === 3) break;
+            if (res.ok || !isRetryableTelegramError(res)) break;
+            rateLimitRetries += 1;
             const canContinue = await waitForTelegramRateLimit(res, "album");
             if (!canContinue) break;
           }
 
+          if (options.shouldCancel()) break;
           if (!res?.ok) {
             throw new Error(res?.description || "Gagal menghantar album");
           }
@@ -459,6 +468,10 @@ export async function executeSendJob(
             }
           );
         } catch (err) {
+          if (options.shouldCancel()) {
+            updateJob(job);
+            break;
+          }
           const message = err instanceof Error ? err.message : "Ralat tidak diketahui";
           const now = new Date().toISOString();
           for (const rec of batch) {
@@ -494,7 +507,9 @@ export async function executeSendJob(
     let lastError = "";
     let success = false;
 
-    while (attempt < 3 && !success && !options.shouldCancel()) {
+    // Telegram may return 429 repeatedly during large multi-group sends.
+    // Keep retrying using Telegram's retry_after instead of failing after 3 attempts.
+    while (!success && !options.shouldCancel()) {
       attempt++;
       try {
         const img = await getImageRecordById(rec.imageId);
@@ -527,8 +542,8 @@ export async function executeSendJob(
 
         if (!res.ok) {
           lastError = res.description || "Gagal menghantar gambar";
-          if (isRetryableTelegramError(res) && attempt < 3) {
-            const canContinue = await waitForTelegramRateLimit(res, "gambar");
+          if (isRetryableTelegramError(res)) {
+            const canContinue = await waitForTelegramRateLimit(res, "fail");
             if (canContinue) continue;
             break;
           }
