@@ -198,7 +198,8 @@ export async function sendFileToTopic(
 ): Promise<number> {
   const sendAsPhoto =
     /^image\/(jpeg|png)$/.test(file.type) && file.size <= 10 * 1024 * 1024;
-  const method = sendAsPhoto ? "sendPhoto" : "sendDocument";
+  const sendAsVideo = file.type === "video/mp4";
+  const method = sendAsPhoto ? "sendPhoto" : sendAsVideo ? "sendVideo" : "sendDocument";
   const formData = new FormData();
   formData.append("chat_id", chatId);
   if (messageThreadId !== null) formData.append("message_thread_id", String(messageThreadId));
