@@ -31,7 +31,7 @@ async function inflateRaw(data: Uint8Array): Promise<Blob> {
 
 export async function extractZip(file: File): Promise<ExtractedZipFile[]> {
   if (!file.name.toLowerCase().endsWith(".zip")) throw new Error("Pilih fail .zip sahaja.");
-  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("ZIP melebihi had 48 MB.");
+  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("ZIP melebihi had 50 MiB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const minEocd = Math.max(0, bytes.length - 65557);
@@ -47,7 +47,7 @@ export async function extractZip(file: File): Promise<ExtractedZipFile[]> {
 
   const entryCount = view.getUint16(eocd + 10, true);
   const centralOffset = view.getUint32(eocd + 16, true);
-  if (entryCount > MAX_ENTRIES) throw new Error("ZIP mengandungi terlalu banyak item (maksimum 300).");
+  if (entryCount > MAX_ENTRIES) throw new Error("ZIP mengandungi terlalu banyak item (maksimum 250).");
   if (entryCount === 0xffff || centralOffset === 0xffffffff) {
     throw new Error("ZIP64 belum disokong. Gunakan ZIP standard.");
   }
@@ -72,19 +72,21 @@ export async function extractZip(file: File): Promise<ExtractedZipFile[]> {
     const commentLength = view.getUint16(cursor + 32, true);
     const localOffset = view.getUint32(cursor + 42, true);
     const nameStart = cursor + 46;
+    const nextCursor = nameStart + nameLength + extraLength + commentLength;
+    if (nextCursor > bytes.length) throw new Error("Metadata direktori ZIP tidak lengkap.");
     const name = decoder.decode(bytes.slice(nameStart, nameStart + nameLength));
-    cursor = nameStart + nameLength + extraLength + commentLength;
+    cursor = nextCursor;
 
     if (flags & 1) throw new Error("ZIP berkata laluan/encrypted tidak disokong.");
     const path = safePath(name);
     if (!path) continue;
     if (path.endsWith("/")) continue;
-    if (uncompressedSize > 48 * 1024 * 1024) {
-      throw new Error(`Fail ${path} melebihi had 50 MB.`);
+    if (uncompressedSize > 50 * 1024 * 1024) {
+      throw new Error(`Fail ${path} melebihi had 50 MiB.`);
     }
     totalUncompressed += uncompressedSize;
     if (totalUncompressed > MAX_EXTRACTED_BYTES) {
-      throw new Error("Jumlah kandungan ZIP melebihi had 300 MB.");
+      throw new Error("Jumlah kandungan ZIP melebihi had 150 MiB.");
     }
     if (compressedSize > 0 && uncompressedSize / compressedSize > 100) {
       throw new Error(`Nisbah mampatan luar biasa dikesan pada ${path}. Arkib dihentikan demi keselamatan.`);
