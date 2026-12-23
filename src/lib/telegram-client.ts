@@ -316,6 +316,19 @@ function expandCaption(template: string, fileName: string, index: number): strin
   return template.replace(/\{filename\}/g, filename).replace(/\{index\}/g, String(index)).replace(/\{date\}/g, formattedDate);
 }
 
+const cancelRequestedJobs = new Set<string>();
+const cancelStorageKey = (jobId: string) => `tsend_cancel_job_${jobId}`;
+
+/** Request cancellation from the current tab or another tab in the same browser. */
+export function requestCancelSendJob(jobId: string): void {
+  cancelRequestedJobs.add(jobId);
+  try {
+    if (typeof window !== "undefined") window.localStorage.setItem(cancelStorageKey(jobId), "1");
+  } catch {
+    // The in-memory signal still works in this tab if storage is unavailable.
+  }
+}
+
 export async function executeSendJob(
   initialJob: SendJobItem,
   botToken: string,
@@ -325,6 +338,10 @@ export async function executeSendJob(
     onlyFailed?: boolean;
   }
 ): Promise<SendJobItem> {
+  cancelRequestedJobs.delete(initialJob.id);
+  try {
+    if (typeof window !== "undefined") window.localStorage.removeItem(cancelStorageKey(initialJob.id));
+  } catch { /* Ignore unavailable storage. */ }
   const job: SendJobItem = {
     ...initialJob,
     status: "processing",
@@ -341,6 +358,15 @@ export async function executeSendJob(
     }
     job.failedSends = 0;
   }
+
+  const shouldCancel = () => {
+    if (cancelRequestedJobs.has(job.id) || shouldCancel()) return true;
+    try {
+      return typeof window !== "undefined" && window.localStorage.getItem(cancelStorageKey(job.id)) === "1";
+    } catch {
+      return false;
+    }
+  };
 
   updateJob(job);
   options.onUpdate({ ...job }, { msg: `Memulakan penghantaran (${job.records.filter(r => r.status === "pending").length} item)...`, status: "info", time: new Date().toLocaleTimeString() });
@@ -366,10 +392,10 @@ export async function executeSendJob(
     // returns a long retry_after value.
     const deadline = Date.now() + retryDelay;
     while (Date.now() < deadline) {
-      if (options.shouldCancel()) return false;
+      if (shouldCancel()) return false;
       await sleep(Math.min(1000, deadline - Date.now()));
     }
-    return !options.shouldCancel();
+    return !shouldCancel();
   };
 
   const pendingRecords = job.records.filter((r) => r.status === "pending");
@@ -386,12 +412,12 @@ export async function executeSendJob(
     // Fan out to every selected group concurrently. Each group keeps its own
     // sequential album queue so Telegram receives batches in order per chat.
     await Promise.all(Array.from(byGroup.values(), async (groupRecords) => {
-      if (options.shouldCancel()) return;
+      if (shouldCancel()) return;
       const batchSize = Math.min(Math.max(2, job.albumSize), 10);
 
       const totalBatches = Math.ceil(groupRecords.length / batchSize);
       for (let i = 0; i < groupRecords.length; i += batchSize) {
-        if (options.shouldCancel()) break;
+        if (shouldCancel()) break;
         const batch = groupRecords.slice(i, i + batchSize);
         options.onUpdate(
           { ...job, records: job.records.map((record) => ({ ...record })) },
@@ -439,7 +465,7 @@ export async function executeSendJob(
 
           formData.append("media", JSON.stringify(media));
           let res: TelegramApiResult<Array<{ message_id: number }>> | null = null;
-          while (!options.shouldCancel()) {
+          while (!shouldCancel()) {
             res = await callTelegram<Array<{ message_id: number }>>(
               botToken,
               "sendMediaGroup",
@@ -452,7 +478,7 @@ export async function executeSendJob(
 
           // A request already accepted by Telegram must still be recorded as sent,
           // even if the user pressed Cancel while the network request was in flight.
-          if (!res?.ok && options.shouldCancel()) break;
+          if (!res?.ok && shouldCancel()) break;
           if (!res?.ok) {
             throw new Error(res?.description || "Gagal menghantar album");
           }
@@ -479,7 +505,7 @@ export async function executeSendJob(
             }
           );
         } catch (err) {
-          if (options.shouldCancel()) {
+          if (shouldCancel()) {
             updateJob(job);
             break;
           }
@@ -508,7 +534,7 @@ export async function executeSendJob(
     }));
   } else {
     for (const rec of pendingRecords) {
-      if (options.shouldCancel()) break;
+      if (shouldCancel()) break;
       await sendSingleRecord(rec);
     }
   }
@@ -520,7 +546,7 @@ export async function executeSendJob(
 
     // Telegram may return 429 repeatedly during large multi-group sends.
     // Keep retrying using Telegram's retry_after instead of failing after 3 attempts.
-    while (!success && !options.shouldCancel()) {
+    while (!success && !shouldCancel()) {
       attempt++;
       try {
         const img = await getImageRecordById(rec.imageId);
@@ -577,7 +603,7 @@ export async function executeSendJob(
       }
     }
 
-    if (!success && !options.shouldCancel()) {
+    if (!success && !shouldCancel()) {
       rec.status = "failed";
       rec.errorMessage = lastError;
       rec.retryCount += attempt;
@@ -595,7 +621,7 @@ export async function executeSendJob(
             status: "sent",
             time: new Date().toLocaleTimeString(),
           }
-        : options.shouldCancel()
+        : shouldCancel()
         ? undefined
         : {
             msg: `Gagal "${rec.imageName}" → "${rec.groupTitle}": ${lastError}`,
@@ -606,7 +632,7 @@ export async function executeSendJob(
   }
 
   recalcCounts();
-  job.status = options.shouldCancel()
+  job.status = shouldCancel()
     ? "cancelled"
     : job.failedSends === job.totalSends && job.totalSends > 0
     ? "failed"
@@ -625,5 +651,9 @@ export async function executeSendJob(
     }
   );
 
+  cancelRequestedJobs.delete(job.id);
+  try {
+    if (typeof window !== "undefined") window.localStorage.removeItem(cancelStorageKey(job.id));
+  } catch { /* Ignore unavailable storage. */ }
   return job;
 }
