@@ -114,6 +114,7 @@ export default function SendPage() {
 
   // Execution state
   const [sending, setSending] = useState(false);
+  const [cancelRequested, setCancelRequested] = useState(false);
   const [activeJob, setActiveJob] = useState<SendJobItem | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -238,7 +239,7 @@ export default function SendPage() {
       return;
     }
     if (!selectedImages.length || !selectedGroups.length) {
-      toast.error("Pilih sekurang-kurangnya 1 gambar dan 1 group.");
+      toast.error("Pilih sekurang-kurangnya 1 media dan 1 group.");
       return;
     }
 
@@ -260,6 +261,7 @@ export default function SendPage() {
     });
 
     cancelRef.current = false;
+    setCancelRequested(false);
     setActiveJob(job);
     setLogs([]);
     setSending(true);
@@ -282,20 +284,27 @@ export default function SendPage() {
       }
     } finally {
       setSending(false);
+      setCancelRequested(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="relative overflow-hidden rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 via-white to-indigo-50 px-5 py-5 sm:px-6 sm:py-6 shadow-sm">
+        <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-sky-200/30 blur-2xl" />
+        <div className="relative flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700"><Send className="h-3 w-3" /> Telegram Publisher</div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">
             Hantar ke Group
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Pilih gambar dan kumpulan sasaran, kemudian hantar terus menggunakan token bot anda sendiri.
+          <p className="text-sm text-slate-600 mt-1 max-w-xl">
+            Pilih media, tentukan group sasaran dan pantau setiap batch penghantaran dalam satu tempat.
           </p>
-          <Button type="button" variant="outline" className="mt-3 h-11 rounded-xl lg:hidden" onClick={() => setMobilePreviewOpen(true)}>Pratonton</Button>
+          <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-medium text-slate-600"><span className="rounded-full border border-white bg-white/80 px-2.5 py-1">{images.length} media tersedia</span><span className="rounded-full border border-white bg-white/80 px-2.5 py-1">{groups.length} group aktif</span><span className="rounded-full border border-white bg-white/80 px-2.5 py-1">Album sehingga 10 media</span></div>
+          <Button type="button" variant="outline" className="mt-3 h-11 rounded-xl lg:hidden bg-white/90" onClick={() => setMobilePreviewOpen(true)}>Pratonton</Button>
+        </div>
+        <div className="relative grid grid-cols-2 gap-2 sm:min-w-52"><div className="rounded-xl border border-white bg-white/80 p-3 shadow-sm"><p className="text-[10px] font-medium text-slate-500">Dipilih</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{selectedImages.length}</p><p className="text-[10px] text-slate-500">media</p></div><div className="rounded-xl border border-white bg-white/80 p-3 shadow-sm"><p className="text-[10px] font-medium text-slate-500">Sasaran</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{selectedGroups.length}</p><p className="text-[10px] text-slate-500">group</p></div><div className="col-span-2 rounded-xl border border-sky-100 bg-sky-600 px-3 py-2.5 text-white shadow-sm"><div className="flex items-center justify-between"><span className="text-xs text-sky-100">Jumlah penghantaran</span><span className="text-lg font-bold tabular-nums">{totalHits}</span></div></div></div>
         </div>
       </div>
 
@@ -322,7 +331,7 @@ export default function SendPage() {
               <div className="flex items-center gap-2.5">
                 <ImageIcon className="h-4 w-4 text-sky-600" />
                 <h2 className="text-sm font-semibold text-slate-900">
-                  1. Pilih Gambar
+                  1. Pilih Media
                 </h2>
                 <Badge variant="outline" className="text-[11px] tabular-nums">
                   {selectedImages.length}/{images.length}
@@ -799,13 +808,14 @@ export default function SendPage() {
               <div>
                 <div className="flex justify-between text-xs font-medium text-slate-600 mb-1.5 tabular-nums">
                   <span>
-                    {activeJob.completedSends} berjaya · {activeJob.failedSends} gagal
+                    {activeJob.completedSends} berjaya · {activeJob.failedSends} gagal · {Math.max(0, activeJob.totalSends - activeJob.completedSends - activeJob.failedSends)} belum diproses
                   </span>
                   <span>{progressPct}%</span>
                 </div>
                 <Progress value={progressPct} className="h-2.5" />
               </div>
 
+              {sending && <div className={cn("rounded-xl border px-3 py-2 text-xs", cancelRequested ? "border-amber-200 bg-amber-50 text-amber-800" : "border-sky-100 bg-sky-50 text-sky-800")}>{cancelRequested ? "Pembatalan diminta. Sistem sedang menamatkan permintaan Telegram yang sudah bermula dan tidak akan memulakan batch baharu." : "Anda boleh membatalkan pada bila-bila masa. Permintaan yang sudah dihantar kepada Telegram mungkin masih selesai."}</div>}
               <div className="rounded-xl bg-slate-950 text-slate-200 p-3.5 h-56 overflow-y-auto scrollbar-thin font-mono text-[11px] space-y-1.5">
                 <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">{logLogoFailed ? <Send className="h-5 w-5 text-sky-400" /> : <img src="/brand/tsend-logo-dark.svg" alt="Tsend" className="h-6 w-auto object-contain" onError={() => setLogLogoFailed(true)} />}<span className="text-[10px] text-slate-500">LOG PENGHANTARAN</span></div>
                 {logs.length === 0 ? (
@@ -834,12 +844,14 @@ export default function SendPage() {
                     variant="outline"
                     onClick={() => {
                       cancelRef.current = true;
-                      toast.info("Membatalkan selepas hantaran semasa...");
+                      setCancelRequested(true);
+                      toast.info("Permintaan batal diterima. Batch yang sedang diproses akan diselesaikan dahulu.");
                     }}
-                    className="rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50"
+                    disabled={cancelRequested}
+                    className="rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 disabled:opacity-60"
                   >
-                    <Ban className="h-4 w-4 mr-1.5" />
-                    Batal
+                    {cancelRequested ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Ban className="h-4 w-4 mr-1.5" />}
+                    {cancelRequested ? "Sedang membatalkan..." : "Batal Penghantaran"}
                   </Button>
                 ) : (
                   <>
