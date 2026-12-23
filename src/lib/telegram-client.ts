@@ -360,7 +360,7 @@ export async function executeSendJob(
   }
 
   const shouldCancel = () => {
-    if (cancelRequestedJobs.has(job.id) || shouldCancel()) return true;
+    if (cancelRequestedJobs.has(job.id) || options.shouldCancel()) return true;
     try {
       return typeof window !== "undefined" && window.localStorage.getItem(cancelStorageKey(job.id)) === "1";
     } catch {
