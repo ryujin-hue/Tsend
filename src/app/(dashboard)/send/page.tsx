@@ -17,6 +17,7 @@ import {
   Layers,
   Bot,
   FolderOpen,
+  Film,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -414,6 +415,7 @@ export default function SendPage() {
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2.5 max-h-72 overflow-y-auto scrollbar-thin pr-1">
                   {filteredImages.map((img) => {
                     const active = selectedImages.includes(img.id);
+                    const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
                     return (
                       <button
                         key={img.id}
@@ -426,11 +428,16 @@ export default function SendPage() {
                             : "border-transparent hover:border-slate-300"
                         )}
                       >
-                        <img
-                          src={img.thumbnailUrl}
-                          alt={img.fileName}
-                          className="w-full h-full object-cover"
-                        />
+                        {isVideo ? (
+                          <div className="relative h-full w-full bg-slate-950">
+                            <video src={img.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-label={`Pratonton ${img.fileName}`} />
+                            <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                              <span className="rounded-full bg-black/60 p-2 text-white"><Film className="h-5 w-5" /></span>
+                            </span>
+                          </div>
+                        ) : (
+                          <img src={img.thumbnailUrl} alt={img.fileName} className="w-full h-full object-cover" />
+                        )}
                         <div
                           className={cn(
                             "absolute top-1.5 right-1.5 h-5 w-5 rounded-full flex items-center justify-center transition-all",
@@ -475,7 +482,14 @@ export default function SendPage() {
                     setDraggedImageId(null);
                   }} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
                     <Badge className="bg-sky-600 text-white">{index + 1}</Badge>
-                    <img src={image.thumbnailUrl} alt="" className="h-9 w-9 rounded-md object-cover" />
+                    {image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName) ? (
+                      <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md bg-slate-950">
+                        <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                        <Film className="absolute inset-0 m-auto h-4 w-4 text-white drop-shadow" />
+                      </div>
+                    ) : (
+                      <img src={image.thumbnailUrl} alt="" className="h-9 w-9 rounded-md object-cover" />
+                    )}
                     <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">{image.fileName}</span>
                     <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === 0} onClick={() => moveSelectedImage(image.id, -1)} aria-label="Alih ke atas">↑</Button>
                     <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === orderedImages.length - 1} onClick={() => moveSelectedImage(image.id, 1)} aria-label="Alih ke bawah">↓</Button>
@@ -677,7 +691,17 @@ export default function SendPage() {
             <section className="hidden lg:block rounded-xl border border-slate-200 bg-[#F4F6F9] p-3 space-y-2">
               <p className="text-[11px] font-semibold text-slate-600">Pratonton Telegram</p>
               <div className="ml-auto max-w-[92%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800 shadow-sm">
-                {orderedImages.length > 0 && <div className="grid grid-cols-2 gap-1 mb-2">{orderedImages.slice(0, albumSize).map((image) => <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />)}</div>}
+                {orderedImages.length > 0 && <div className="grid grid-cols-2 gap-1 mb-2">{orderedImages.slice(0, albumSize).map((image) => {
+                  const isVideo = image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName);
+                  return isVideo ? (
+                    <div key={image.id} className="relative aspect-square overflow-hidden rounded-lg bg-slate-950">
+                      <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                      <Film className="absolute inset-0 m-auto h-6 w-6 text-white drop-shadow" />
+                    </div>
+                  ) : (
+                    <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />
+                  );
+                })}</div>}
                 <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
                 <p className="mt-1 text-right text-[9px] text-slate-500">✓✓</p>
               </div>
@@ -732,7 +756,17 @@ export default function SendPage() {
           <DialogHeader><DialogTitle>Pratonton Telegram</DialogTitle></DialogHeader>
           <div className="rounded-xl border border-slate-200 bg-[#F4F6F9] p-3">
             <div className="ml-auto max-w-[94%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800">
-              {orderedImages.length > 0 && <div className="mb-2 grid grid-cols-2 gap-1">{orderedImages.slice(0, albumSize).map((image) => <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />)}</div>}
+              {orderedImages.length > 0 && <div className="mb-2 grid grid-cols-2 gap-1">{orderedImages.slice(0, albumSize).map((image) => {
+                  const isVideo = image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName);
+                  return isVideo ? (
+                    <div key={image.id} className="relative aspect-square overflow-hidden rounded-lg bg-slate-950">
+                      <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                      <Film className="absolute inset-0 m-auto h-6 w-6 text-white drop-shadow" />
+                    </div>
+                  ) : (
+                    <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />
+                  );
+                })}</div>}
               <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
               <p className="mt-1 text-right text-[9px] text-slate-500">✓✓</p>
             </div>
