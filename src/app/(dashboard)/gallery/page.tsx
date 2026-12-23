@@ -49,6 +49,7 @@ export default function GalleryPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
+  const [mediaType, setMediaType] = useState<"all" | "images" | "videos">("all");
   const [sort, setSort] = useState("newest");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
@@ -83,7 +84,9 @@ export default function GalleryPage() {
         img.fileName.toLowerCase().includes(q) ||
         (img.caption ?? "").toLowerCase().includes(q);
       const matchStatus = status === "all" || img.status === status;
-      return matchSearch && matchStatus;
+      const isVideo = img.mimeType.startsWith("video/") || /\\.mp4$/i.test(img.fileName);
+      const matchType = mediaType === "all" || (mediaType === "videos" ? isVideo : !isVideo);
+      return matchSearch && matchStatus && matchType;
     });
 
     if (sort === "newest") list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -91,7 +94,7 @@ export default function GalleryPage() {
     else if (sort === "largest") list.sort((a, b) => b.fileSize - a.fileSize);
     else if (sort === "name") list.sort((a, b) => a.fileName.localeCompare(b.fileName));
     return list;
-  }, [items, search, status, sort]);
+  }, [items, search, status, sort, mediaType]);
 
   const activePreview =
     previewIdx !== null && filtered[previewIdx] ? filtered[previewIdx] : null;
@@ -226,6 +229,18 @@ export default function GalleryPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        {([
+          { value: "all", label: `Semua (${items.length})` },
+          { value: "images", label: `Images (${items.filter((item) => !item.mimeType.startsWith("video/") && !/\\.mp4$/i.test(item.fileName)).length})` },
+          { value: "videos", label: `Videos (${items.filter((item) => item.mimeType.startsWith("video/") || /\\.mp4$/i.test(item.fileName)).length})` },
+        ] as const).map((tab) => (
+          <Button key={tab.value} type="button" size="sm" variant={mediaType === tab.value ? "default" : "outline"} onClick={() => setMediaType(tab.value)} className={cn("rounded-xl", mediaType === tab.value && "bg-sky-600 text-white hover:bg-sky-700")}>
+            {tab.label}
+          </Button>
+        ))}
+      </div>
+
       {/* Bulk Selection Bar */}
       {selectedIds.length > 0 && (
         <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-lg">
@@ -266,7 +281,7 @@ export default function GalleryPage() {
           </div>
           <p className="text-sm font-semibold text-slate-900">Tiada gambar ditemui</p>
           <p className="text-xs text-slate-500 mt-1">
-            Muat naik gambar baru untuk mula membina koleksi anda.
+            Muat naik gambar atau video untuk mula membina koleksi anda.
           </p>
           <Button asChild size="sm" className="mt-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white">
             <Link href="/upload">Muat Naik Gambar</Link>
@@ -344,6 +359,7 @@ export default function GalleryPage() {
                   <p className="text-xs font-semibold text-slate-900 truncate">
                     {img.fileName}
                   </p>
+                  {img.folderPath && <p className="mt-0.5 truncate text-[10px] text-slate-400" title={img.folderPath}>{img.folderPath}</p>}
                   <div className="flex items-center justify-between mt-1 text-[11px] text-slate-500 tabular-nums">
                     <span>{formatFileSize(img.fileSize)}</span>
                     <span>
