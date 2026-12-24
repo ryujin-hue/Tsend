@@ -19,6 +19,7 @@ import {
   Sliders,
   ExternalLink,
   Loader2,
+  Palette,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -26,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { ThemeSetting } from "@/components/theme-setting";
 import { cn, formatFileSize } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -254,6 +256,19 @@ export default function SettingsPage() {
       </section>
 
       <section className="surface-card p-5 space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+            <Palette className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Penampilan</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Pilih tema cerah, gelap atau ikut tetapan sistem peranti anda.</p>
+          </div>
+        </div>
+        <ThemeSetting />
+      </section>
+
+      <section className="surface-card p-5 space-y-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">Sandaran & Pemulihan Tetapan</h2>
           <p className="text-xs text-slate-500 mt-1">Eksport group, Forum Topic, templat kapsyen dan tetapan lalai. Bot Token tidak disertakan.</p>
@@ -344,12 +359,16 @@ export default function SettingsPage() {
 
             {/* Token Input */}
             <div className="space-y-2">
-              <label className="text-xs font-medium text-slate-700">
+              <label htmlFor="bot-token-input" className="text-xs font-medium text-slate-700">
                 Bot API Token {savedToken ? "(kemas kini token baharu)" : ""}
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1">
                   <Input
+                    id="bot-token-input"
+                    name="bot-token"
+                    autoComplete="off"
+                    spellCheck={false}
                     type={showToken ? "text" : "password"}
                     placeholder="123456789:AAH..."
                     value={tokenInput}
@@ -360,7 +379,7 @@ export default function SettingsPage() {
                     type="button"
                     onClick={() => setShowToken((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                    aria-label="Toggle token visibility"
+                    aria-label={showToken ? "Sembunyikan token" : "Tunjukkan token"}
                   >
                     {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -390,11 +409,14 @@ export default function SettingsPage() {
 
             {/* Telegram ID */}
             <div className="space-y-2 pt-3 border-t border-slate-100">
-              <label className="text-xs font-medium text-slate-700">
+              <label htmlFor="telegram-id-input" className="text-xs font-medium text-slate-700">
                 Telegram ID Anda (pilihan)
               </label>
               <div className="flex gap-2">
                 <Input
+                  id="telegram-id-input"
+                  name="telegram-id"
+                  inputMode="numeric"
                   placeholder="Contoh: 123456789"
                   value={telegramId}
                   onChange={(e) => setTelegramId(e.target.value)}

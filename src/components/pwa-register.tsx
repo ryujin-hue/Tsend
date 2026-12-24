@@ -7,7 +7,7 @@ export default function PwaRegister() {
     if (!("serviceWorker" in navigator)) return;
     const register = async () => {
       try { await navigator.serviceWorker.register("/sw.js", { scope: "/" }); }
-      catch (error) { console.error("Tsend service worker registration failed:", error); }
+      catch (error) { console.warn("Tsend service worker registration failed:", error); }
     };
     void register();
   }, []);

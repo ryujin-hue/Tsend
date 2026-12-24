@@ -218,7 +218,11 @@ export default function DashboardPage() {
             <div>
               <p className="text-xs font-medium text-slate-500">{card.label}</p>
               <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1.5 tabular-nums tracking-tight">
-                {loading ? "—" : card.value}
+                {loading ? (
+                  <span className="skeleton-shimmer mt-1 block h-8 w-16 rounded-lg bg-slate-200" aria-hidden="true" />
+                ) : (
+                  card.value
+                )}
               </p>
             </div>
             <div
@@ -255,7 +259,19 @@ export default function DashboardPage() {
             </Link>
           </div>
 
-          {stats.recentActivity.length === 0 ? (
+          {loading ? (
+            <div className="space-y-4 px-5 py-4">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <span className="skeleton-shimmer h-8 w-8 rounded-lg bg-slate-200" />
+                  <span className="flex-1 space-y-2">
+                    <span className="skeleton-shimmer block h-3 w-2/3 rounded bg-slate-200" />
+                    <span className="skeleton-shimmer block h-3 w-1/3 rounded bg-slate-200" />
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : stats.recentActivity.length === 0 ? (
             <div className="py-14 px-6 text-center">
               <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
                 <Clock className="h-5 w-5" />

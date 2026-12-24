@@ -9,31 +9,31 @@ export default function NotFound() {
   const router = useRouter();
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6 text-center">
-      <div className="max-w-md space-y-10">
+    <div className="flex min-h-screen items-center justify-center bg-background p-6 text-center text-foreground">
+      <div className="max-w-md space-y-8">
         <div className="relative">
-          <h1 className="text-[12rem] font-black text-sky-600/10 select-none">404</h1>
+          <h1 className="select-none text-[10rem] font-black leading-none text-primary/10 sm:text-[12rem]">404</h1>
           <div className="absolute inset-0 flex items-center justify-center">
-             <div className="h-24 w-24 rounded-3xl bg-white shadow-xl flex items-center justify-center text-sky-600 border border-slate-100">
-                <Search className="h-10 w-10" />
-             </div>
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-border bg-card text-primary shadow-xl sm:h-24 sm:w-24">
+              <Search className="h-9 w-9 sm:h-10 sm:w-10" />
+            </div>
           </div>
         </div>
 
         <div className="space-y-3">
-          <h2 className="text-3xl font-black text-slate-900 tracking-tight">Halaman Tidak Ditemui</h2>
-          <p className="text-slate-500 font-medium leading-relaxed">
+          <h2 className="text-3xl font-bold tracking-tight">Halaman Tidak Ditemui</h2>
+          <p className="font-medium leading-relaxed text-muted-foreground">
             Halaman yang anda cari tiada atau telah dipindahkan.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-4">
-          <Button asChild className="flex-1 bg-sky-600 hover:bg-sky-700 h-14 rounded-2xl font-bold shadow-lg shadow-sky-500/10 gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Button asChild className="h-12 flex-1">
             <Link href="/">
               <Home className="h-5 w-5" /> Laman Utama
             </Link>
           </Button>
-          <Button type="button" variant="ghost" onClick={() => router.back()} className="flex-1 h-14 rounded-2xl font-bold text-slate-500 hover:bg-slate-100 gap-2">
+          <Button type="button" variant="ghost" onClick={() => router.back()} className="h-12 flex-1 text-muted-foreground">
             <ArrowLeft className="h-5 w-5" /> Kembali
           </Button>
         </div>

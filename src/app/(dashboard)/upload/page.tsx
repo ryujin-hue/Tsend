@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
   Upload,
@@ -38,6 +38,17 @@ export default function UploadPage() {
   const [optimizeLarge, setOptimizeLarge] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const filesRef = useRef<QueuedFile[]>([]);
+
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+
+  useEffect(() => {
+    return () => {
+      for (const queued of filesRef.current) URL.revokeObjectURL(queued.preview);
+    };
+  }, []);
 
   const enqueueFiles = (incoming: File[]) => {
     const next: QueuedFile[] = [];
@@ -169,6 +180,16 @@ export default function UploadPage() {
 
       {/* Dropzone */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Seret dan lepas fail di sini, atau tekan Enter untuk memilih fail media"
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragging(true);
@@ -179,9 +200,12 @@ export default function UploadPage() {
           setIsDragging(false);
           enqueueFiles(Array.from(e.dataTransfer.files));
         }}
-        onClick={() => inputRef.current?.click()}
+        onClick={(e) => {
+          if (e.target !== e.currentTarget && (e.target as HTMLElement).closest("button, input")) return;
+          inputRef.current?.click();
+        }}
         className={cn(
-          "surface-card border-2 border-dashed p-10 sm:p-14 text-center cursor-pointer transition-all",
+          "surface-card border-2 border-dashed p-10 sm:p-14 text-center cursor-pointer transition-all outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50",
           isDragging
             ? "border-sky-500 bg-sky-50/70"
             : "border-slate-300 hover:border-sky-400 hover:bg-white"
