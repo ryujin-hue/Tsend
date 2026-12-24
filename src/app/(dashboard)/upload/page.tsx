@@ -217,11 +217,18 @@ export default function UploadPage() {
           </Button>
           <span className="text-xs text-slate-500">Fail akan diasingkan automatik mengikut jenis media.</span>
         </div>
-        <div className="mt-3 flex items-center justify-center gap-3 text-sm text-slate-700" onClick={(event) => event.stopPropagation()}>
-          <Switch checked={optimizeLarge} onCheckedChange={setOptimizeLarge} />
-          <span>Optimumkan gambar besar (&gt; 10MB) secara automatik</span>
-        </div>
       </div>
+
+      <section className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-slate-900">Optimumkan gambar besar (&gt; 10MB)</p>
+          <p className="mt-1 text-xs text-slate-500">Pemampatan automatik untuk JPEG, PNG dan WebP. GIF dan video dikekalkan tanpa perubahan.</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="text-xs font-medium text-slate-600">{optimizeLarge ? "Aktif" : "Tidak aktif"}</span>
+          <Switch checked={optimizeLarge} onCheckedChange={setOptimizeLarge} aria-label="Optimumkan gambar besar secara automatik" />
+        </div>
+      </section>
 
       {/* Queue */}
       {files.length > 0 && (
