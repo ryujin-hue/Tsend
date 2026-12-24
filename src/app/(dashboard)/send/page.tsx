@@ -648,7 +648,10 @@ export default function SendPage() {
                   <p className="text-[11px] text-slate-500">Gabung hingga 10 gambar</p>
                 </div>
               </div>
-              <Switch checked={sendAsAlbum} onCheckedChange={setSendAsAlbum} />
+              <div className="flex shrink-0 items-center gap-2">
+                <span className={cn("text-[11px] font-semibold", sendAsAlbum ? "text-sky-700" : "text-slate-500")}>{sendAsAlbum ? "Aktif" : "Tidak aktif"}</span>
+                <Switch checked={sendAsAlbum} onCheckedChange={setSendAsAlbum} aria-label="Mod Album" />
+              </div>
             </div>
 
             {sendAsAlbum && (
@@ -684,7 +687,10 @@ export default function SendPage() {
             <section className="rounded-xl border border-slate-200 p-3 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div><p className="text-xs font-semibold text-slate-800">Tera Air (Watermark)</p><p className="text-[11px] text-slate-500">Diterapkan pada salinan semasa penghantaran sahaja.</p></div>
-                <Switch checked={watermarkEnabled} onCheckedChange={setWatermarkEnabled} />
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className={cn("text-[11px] font-semibold", watermarkEnabled ? "text-sky-700" : "text-slate-500")}>{watermarkEnabled ? "Aktif" : "Tidak aktif"}</span>
+                  <Switch checked={watermarkEnabled} onCheckedChange={setWatermarkEnabled} aria-label="Tera Air (Watermark)" />
+                </div>
               </div>
               {watermarkEnabled && <>
                 <Select value={watermarkMode} onValueChange={(value) => setWatermarkMode(value as "text" | "logo")}>
