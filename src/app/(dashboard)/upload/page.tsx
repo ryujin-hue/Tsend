@@ -233,7 +233,7 @@ export default function UploadPage() {
           <p className="mt-1 text-xs text-slate-500">Pemampatan automatik untuk JPEG, PNG dan WebP. GIF dan video dikekalkan tanpa perubahan.</p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <span className="text-xs font-medium text-slate-600">{optimizeLarge ? "Aktif" : "Tidak aktif"}</span>
+          <span className={cn("text-xs font-semibold", optimizeLarge ? "text-sky-700" : "text-slate-500")}>{optimizeLarge ? "Aktif" : "Tidak aktif"}</span>
           <Switch checked={optimizeLarge} onCheckedChange={setOptimizeLarge} aria-label="Optimumkan gambar besar secara automatik" />
         </div>
       </section>
