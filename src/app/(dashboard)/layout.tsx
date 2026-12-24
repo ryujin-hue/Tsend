@@ -75,9 +75,9 @@ export default function DashboardLayout({
     ) ?? navItems[0];
 
   const SidebarBody = ({ onNavigate }: { onNavigate?: () => void }) => (
-    <div className="flex flex-col h-full bg-[#0B1220] border-r border-slate-800/80 text-slate-100">
+    <div className="flex flex-col h-full bg-white border-r border-slate-200 text-slate-900">
       {/* Brand */}
-      <div className="px-5 h-[76px] flex items-center gap-3 border-b border-slate-800/80">
+      <div className="px-5 h-[76px] flex items-center gap-3 border-b border-slate-200">
         <Link
           href="/"
           onClick={onNavigate}
@@ -102,14 +102,14 @@ export default function DashboardLayout({
               className={cn(
                 "group flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition-all",
                 isActive
-                  ? "bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-400/20 shadow-[inset_3px_0_0_0_#38bdf8]"
-                  : "text-slate-400 hover:bg-white/[0.06] hover:text-white"
+                  ? "bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200 shadow-[inset_3px_0_0_0_#0284c7]"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
               )}
             >
               <item.icon
                 className={cn(
                   "h-[18px] w-[18px] shrink-0",
-                  isActive ? "text-sky-300" : "text-slate-500 group-hover:text-slate-300"
+                  isActive ? "text-sky-700" : "text-slate-400 group-hover:text-slate-700"
                 )}
               />
               <span className="flex-1">{item.name}</span>
@@ -122,7 +122,7 @@ export default function DashboardLayout({
       </nav>
 
       {/* Bottom Bot & Privacy Status */}
-      <div className="p-4 border-t border-slate-800/80 space-y-2.5">
+      <div className="p-4 border-t border-slate-200 space-y-2.5">
         <Link
           href="/settings"
           onClick={onNavigate}
@@ -130,7 +130,7 @@ export default function DashboardLayout({
             "flex items-center gap-3 p-3 rounded-xl border transition-colors",
             botStatus.connected
               ? "bg-emerald-400/10 border-emerald-400/20 hover:bg-emerald-400/15"
-              : "bg-white/[0.04] border-white/10 hover:bg-white/[0.07]"
+              : "bg-slate-50 border-slate-200 hover:bg-slate-100"
           )}
         >
           <div
@@ -138,20 +138,20 @@ export default function DashboardLayout({
               "h-9 w-9 rounded-lg flex items-center justify-center shrink-0",
               botStatus.connected
                 ? "bg-emerald-500 text-white"
-                : "bg-slate-800 text-slate-400 border border-slate-700"
+                : "bg-white text-slate-500 border border-slate-200"
             )}
           >
             {botIconFailed ? <Bot className="h-4 w-4" /> : <img src="/brand/tsend-app-icon.svg" alt="" className="h-7 w-7 rounded-md object-contain" onError={() => setBotIconFailed(true)} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-slate-100 truncate">
+            <p className="text-xs font-semibold text-slate-900 truncate">
               {botStatus.connected
                 ? `@${botStatus.username}`
                 : botStatus.checked
                 ? "Bot belum disambung"
                 : "Menyemak bot..."}
             </p>
-            <p className="text-[11px] text-slate-400 truncate">
+            <p className="text-[11px] text-slate-500 truncate">
               {botStatus.connected
                 ? "Token pelayar anda aktif"
                 : "Klik untuk tambah token"}
