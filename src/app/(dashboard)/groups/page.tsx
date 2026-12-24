@@ -174,10 +174,12 @@ export default function GroupsPage() {
               <TabsContent value="manual" className="mt-4">
                 <form onSubmit={handleManualAdd} className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-slate-700">
+                    <label htmlFor="group-title-input" className="text-xs font-medium text-slate-700">
                       Nama Group / Channel
                     </label>
                     <Input
+                      id="group-title-input"
+                      name="group-title"
                       placeholder="Contoh: Promo Utama"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
@@ -185,10 +187,12 @@ export default function GroupsPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-slate-700">
+                    <label htmlFor="group-chat-id-input" className="text-xs font-medium text-slate-700">
                       Chat ID
                     </label>
                     <Input
+                      id="group-chat-id-input"
+                      name="group-chat-id"
                       placeholder="Contoh: -1001234567890"
                       value={chatId}
                       onChange={(e) => setChatId(e.target.value)}
@@ -368,6 +372,7 @@ export default function GroupsPage() {
                     toggleGroup(g.id);
                     reload();
                   }}
+                  aria-label={`Aktifkan ${g.title}`}
                 />
               </div>
 
@@ -393,12 +398,13 @@ export default function GroupsPage() {
                   Uji Sambungan
                 </Button>
                 <Button
-                  size="sm"
+                  size="icon"
                   variant="ghost"
                   onClick={() => {
                     setGroupToDelete(g);
                   }}
-                  className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl"
+                  aria-label={`Padam ${g.title}`}
+                  className="h-9 w-9 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl"
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>

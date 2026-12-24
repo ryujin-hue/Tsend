@@ -136,10 +136,16 @@ function moveBoard(board: number[], direction: "left" | "right" | "up" | "down")
 }
 
 function Game2048() {
-  const [board, setBoard] = useState(createBoard);
+  // Start from a deterministic empty board so server-rendered HTML and the
+  // first client render match; the random starting tiles are added after mount.
+  const [board, setBoard] = useState<number[]>(() => Array(16).fill(0));
   const [score, setScore] = useState(0);
   const [won, setWon] = useState(false);
   const [over, setOver] = useState(false);
+
+  useEffect(() => {
+    setBoard(createBoard());
+  }, []);
 
   const move = useCallback((direction: "left" | "right" | "up" | "down") => {
     setBoard((current) => {

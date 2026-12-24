@@ -7,7 +7,9 @@
     "dev": "next dev",
     "build": "next build",
     "build:cf": "next build",
-    "start": "npx serve out",
+    "start": "node scripts/serve-out.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "lint": "next lint"
   },
   "dependencies": {
@@ -45,6 +47,7 @@
     "uuid": "^11.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
