@@ -463,6 +463,8 @@ export async function executeSendJob(
             });
           }
 
+          // Stop before starting a new Telegram request if cancellation arrived during file preparation.
+          if (shouldCancel()) break;
           formData.append("media", JSON.stringify(media));
           let res: TelegramApiResult<Array<{ message_id: number }>> | null = null;
           while (!shouldCancel()) {
@@ -571,6 +573,8 @@ export async function executeSendJob(
           formData.append("parse_mode", "HTML");
         }
 
+        // Do not start another upload if Cancel was pressed during preparation.
+        if (shouldCancel()) break;
         const res = await callTelegram<{ message_id: number }>(
           botToken,
           isVideo ? "sendVideo" : "sendPhoto",
