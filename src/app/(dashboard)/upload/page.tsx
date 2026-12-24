@@ -12,6 +12,7 @@ import {
   ImagePlus,
   FolderOpen,
   Trash2,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -132,6 +133,13 @@ export default function UploadPage() {
 
   const pendingCount = files.filter((f) => f.status === "pending").length;
   const completedCount = files.filter((f) => f.status === "completed").length;
+  const errorCount = files.filter((f) => f.status === "error").length;
+
+  const retryFailed = () => {
+    setFiles((prev) => prev.map((file) =>
+      file.status === "error" ? { ...file, status: "pending", error: undefined } : file
+    ));
+  };
 
   return (
     <div className="space-y-6">
@@ -243,6 +251,11 @@ export default function UploadPage() {
               </p>
             </div>
             <div className="flex items-center gap-2">
+              {errorCount > 0 && (
+                <Button type="button" variant="outline" size="sm" onClick={retryFailed} disabled={uploading} className="rounded-xl border-amber-200 text-amber-700 hover:bg-amber-50">
+                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Cuba semula ({errorCount})
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
