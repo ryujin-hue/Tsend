@@ -75,9 +75,9 @@ export default function DashboardLayout({
     ) ?? navItems[0];
 
   const SidebarBody = ({ onNavigate }: { onNavigate?: () => void }) => (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
+    <div className="flex flex-col h-full bg-[#0B1220] border-r border-slate-800/80 text-slate-100">
       {/* Brand */}
-      <div className="px-5 h-16 flex items-center gap-3 border-b border-slate-100">
+      <div className="px-5 h-[76px] flex items-center gap-3 border-b border-slate-800/80">
         <Link
           href="/"
           onClick={onNavigate}
@@ -100,16 +100,16 @@ export default function DashboardLayout({
               href={item.href}
               onClick={onNavigate}
               className={cn(
-                "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors",
+                "group flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition-all",
                 isActive
-                  ? "bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-800 shadow-sm ring-1 ring-sky-100"
-                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
+                  ? "bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-400/20 shadow-[inset_3px_0_0_0_#38bdf8]"
+                  : "text-slate-400 hover:bg-white/[0.06] hover:text-white"
               )}
             >
               <item.icon
                 className={cn(
                   "h-[18px] w-[18px] shrink-0",
-                  isActive ? "text-sky-600" : "text-slate-400"
+                  isActive ? "text-sky-300" : "text-slate-500 group-hover:text-slate-300"
                 )}
               />
               <span className="flex-1">{item.name}</span>
@@ -122,36 +122,36 @@ export default function DashboardLayout({
       </nav>
 
       {/* Bottom Bot & Privacy Status */}
-      <div className="p-3 border-t border-slate-100 space-y-2.5">
+      <div className="p-4 border-t border-slate-800/80 space-y-2.5">
         <Link
           href="/settings"
           onClick={onNavigate}
           className={cn(
             "flex items-center gap-3 p-3 rounded-xl border transition-colors",
             botStatus.connected
-              ? "bg-emerald-50/70 border-emerald-200/70 hover:bg-emerald-50"
-              : "bg-slate-50 border-slate-200/70 hover:bg-slate-100/80"
+              ? "bg-emerald-400/10 border-emerald-400/20 hover:bg-emerald-400/15"
+              : "bg-white/[0.04] border-white/10 hover:bg-white/[0.07]"
           )}
         >
           <div
             className={cn(
               "h-9 w-9 rounded-lg flex items-center justify-center shrink-0",
               botStatus.connected
-                ? "bg-emerald-600 text-white"
-                : "bg-white text-slate-500 border border-slate-200"
+                ? "bg-emerald-500 text-white"
+                : "bg-slate-800 text-slate-400 border border-slate-700"
             )}
           >
             {botIconFailed ? <Bot className="h-4 w-4" /> : <img src="/brand/tsend-app-icon.svg" alt="" className="h-7 w-7 rounded-md object-contain" onError={() => setBotIconFailed(true)} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-slate-900 truncate">
+            <p className="text-xs font-semibold text-slate-100 truncate">
               {botStatus.connected
                 ? `@${botStatus.username}`
                 : botStatus.checked
                 ? "Bot belum disambung"
                 : "Menyemak bot..."}
             </p>
-            <p className="text-[11px] text-slate-500 truncate">
+            <p className="text-[11px] text-slate-400 truncate">
               {botStatus.connected
                 ? "Token pelayar anda aktif"
                 : "Klik untuk tambah token"}
@@ -168,16 +168,16 @@ export default function DashboardLayout({
   );
 
   return (
-    <div className="min-h-screen overflow-x-hidden flex bg-[#F4F6F9] text-slate-900">
+    <div className="tsend-app min-h-screen overflow-x-hidden flex text-slate-900">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 fixed inset-y-0 left-0 z-40">
+      <aside className="hidden lg:block w-[272px] fixed inset-y-0 left-0 z-40">
         <SidebarBody />
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-[272px]">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-xl border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shadow-[0_2px_12px_rgba(15,23,42,0.025)]">
+        <header className="tsend-topbar sticky top-0 z-30 h-[72px] bg-white/85 backdrop-blur-2xl border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link href="/" className="lg:hidden flex items-center justify-center shrink-0" aria-label="Tsend — Utama">
               <img src="/brand/tsend-app-icon.svg" alt="Tsend" className="h-9 w-9 object-contain" />
@@ -229,7 +229,7 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8 sm:pt-8 animate-panel-in">
+        <main className="tsend-main flex-1 w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-9 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-10 sm:pt-8 animate-panel-in">
           {children}
         </main>
         <nav aria-label="Navigasi mudah alih" className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
