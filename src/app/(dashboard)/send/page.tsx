@@ -342,8 +342,10 @@ export default function SendPage() {
                   const files = Array.from(event.target.files || []);
                   event.target.value = "";
                   if (!files.length) return;
-                  const supported = files.filter((file) => file.type.startsWith("image/"));
-                  if (!supported.length) { toast.error("Folder ini tiada imej yang disokong."); return; }
+                  const supported = files.filter((file) =>
+                    file.type.startsWith("image/") || file.type === "video/mp4" || /\.mp4$/i.test(file.name)
+                  );
+                  if (!supported.length) { toast.error("Folder ini tiada gambar atau video MP4 yang disokong."); return; }
                   try {
                     await addImageFiles(supported);
                     const records = await getAllImageRecords();
