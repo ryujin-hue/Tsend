@@ -267,3 +267,21 @@ body { background-color: #ffffff !important; }
   .tsend-main [role="dialog"] { border-radius: 16px; }
   .tsend-main button { min-height: 40px; }
 }
+
+
+/* Switch controls: keep their visual size independent from global button touch targets. */
+.tsend-main button[role="switch"] {
+  width: 48px !important;
+  min-width: 48px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  border-radius: 9999px !important;
+  transform: none;
+}
+.tsend-main button[role="switch"]:active {
+  transform: none !important;
+}
+.tsend-main button[role="switch"] > span {
+  pointer-events: none;
+}
