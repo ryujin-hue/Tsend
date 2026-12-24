@@ -49,7 +49,7 @@ import {
   type StoredGroup,
   type WatermarkSettings,
 } from "@/lib/local-store";
-import { executeSendJob } from "@/lib/telegram-client";
+import { executeSendJob, requestCancelSendJob } from "@/lib/telegram-client";
 
 interface LogEntry {
   msg: string;
@@ -844,8 +844,9 @@ export default function SendPage() {
                     variant="outline"
                     onClick={() => {
                       cancelRef.current = true;
+                      if (activeJob?.id) requestCancelSendJob(activeJob.id);
                       setCancelRequested(true);
-                      toast.info("Permintaan batal diterima. Batch yang sedang diproses akan diselesaikan dahulu.");
+                      toast.info("Pembatalan diterima. Permintaan Telegram yang sudah bermula akan direkodkan jika berjaya; batch seterusnya dihentikan.");
                     }}
                     disabled={cancelRequested}
                     className="rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 disabled:opacity-60"
