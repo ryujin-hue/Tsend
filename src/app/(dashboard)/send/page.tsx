@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Send,
@@ -50,6 +50,7 @@ import {
   type WatermarkSettings,
 } from "@/lib/local-store";
 import { executeSendJob, requestCancelSendJob } from "@/lib/telegram-client";
+import { createRafBatcher } from "@/lib/perf";
 
 interface LogEntry {
   msg: string;
@@ -162,24 +163,30 @@ export default function SendPage() {
     logEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [logs]);
 
+  const deferredImgSearch = useDeferredValue(imgSearch);
+  const deferredGrpSearch = useDeferredValue(grpSearch);
+  const selectedImageSet = useMemo(() => new Set(selectedImages), [selectedImages]);
+  const selectedGroupSet = useMemo(() => new Set(selectedGroups), [selectedGroups]);
+  const imagesById = useMemo(() => new Map(images.map((image) => [image.id, image])), [images]);
+
   const filteredImages = useMemo(() => {
-    const q = imgSearch.trim().toLowerCase();
+    const q = deferredImgSearch.trim().toLowerCase();
     return images.filter((i) => {
       const matchesSearch = !q || i.fileName.toLowerCase().includes(q);
       const folder = i.folderPath || "";
       const matchesFolder = selectedFolder === "all" || folder === selectedFolder || folder.startsWith(selectedFolder + "/");
       return matchesSearch && matchesFolder;
     });
-  }, [images, imgSearch, selectedFolder]);
+  }, [images, deferredImgSearch, selectedFolder]);
 
   const folderOptions = useMemo(() => Array.from(new Set(images.map((image) => image.folderPath).filter((path): path is string => Boolean(path)))).sort(), [images]);
 
   const filteredGroups = useMemo(() => {
-    const q = grpSearch.trim().toLowerCase();
+    const q = deferredGrpSearch.trim().toLowerCase();
     return groups.filter(
       (g) => !q || g.title.toLowerCase().includes(q) || g.chatId.includes(q)
     );
-  }, [groups, grpSearch]);
+  }, [groups, deferredGrpSearch]);
 
   const toggleImage = (id: string) => {
     setSelectedImages((prev) =>
@@ -194,7 +201,7 @@ export default function SendPage() {
   };
 
   const orderedImages = selectedImages
-    .map((id) => images.find((image) => image.id === id))
+    .map((id) => imagesById.get(id))
     .filter((image): image is ImageItem => Boolean(image));
   const totalHits = selectedImages.length * selectedGroups.length;
 
@@ -246,7 +253,23 @@ export default function SendPage() {
     const pickedImages = selectedImages
       .map((id) => images.find((image) => image.id === id))
       .filter((image): image is ImageItem => Boolean(image))
-      .map((image) => ({ id: image.id, fileName: image.fileName }));
+      .map((image) => ({
+        id: image.id,
+        fileName: image.fileName,
+        batchId: image.batchId,
+        safeFileName: image.safeFileName,
+        originalName: image.originalName,
+        fileType: image.fileType,
+        mimeType: image.mimeType,
+        fileSize: image.fileSize,
+        width: image.width,
+        height: image.height,
+        duration: image.duration,
+        createdAt: image.createdAt,
+        expiresAt: image.expiresAt,
+        previewUrl: image.previewUrl,
+        thumbnailUrl: image.thumbnailUrl,
+      }));
     const pickedGroups = groups.filter((g) => selectedGroups.includes(g.id));
 
     const job = createJob({
@@ -267,14 +290,32 @@ export default function SendPage() {
     setSending(true);
     setProgressOpen(true);
 
+    // Coalesce fast job/progress snapshots so each frame renders once.
+    let pendingJob: SendJobItem | null = null;
+    let pendingLogs: LogEntry[] = [];
+    const uiFlusher = createRafBatcher<void>(() => {
+      if (pendingJob) {
+        const nextJob = pendingJob;
+        pendingJob = null;
+        setActiveJob(nextJob);
+      }
+      if (pendingLogs.length) {
+        const nextLogs = pendingLogs;
+        pendingLogs = [];
+        setLogs((prev) => [...prev, ...nextLogs]);
+      }
+    });
+
     try {
       const done = await executeSendJob(job, token, {
         shouldCancel: () => cancelRef.current,
         onUpdate: (updated, logLine) => {
-          setActiveJob(updated);
-          if (logLine) setLogs((prev) => [...prev, logLine]);
+          pendingJob = updated;
+          if (logLine) pendingLogs.push(logLine);
+          uiFlusher.push();
         },
       });
+      uiFlusher.flush();
       if (done.status === "completed") {
         toast.success(`Selesai: ${done.completedSends} berjaya dihantar.`);
       } else if (done.status === "cancelled") {
@@ -283,6 +324,7 @@ export default function SendPage() {
         toast.error("Semua penghantaran gagal. Semak log untuk butiran.");
       }
     } finally {
+      uiFlusher.flush();
       setSending(false);
       setCancelRequested(false);
     }
@@ -412,8 +454,10 @@ export default function SendPage() {
             </div>
             <div className="p-4">
               {loading ? (
-                <div className="py-10 flex items-center justify-center text-slate-400 text-sm">
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" /> Memuatkan...
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2.5" aria-busy="true" aria-label="Memuatkan media">
+                  {Array.from({ length: 12 }).map((_, index) => (
+                    <div key={index} className="skeleton-shimmer aspect-square rounded-xl bg-muted" />
+                  ))}
                 </div>
               ) : filteredImages.length === 0 ? (
                 <div className="py-10 text-center">
@@ -425,21 +469,29 @@ export default function SendPage() {
               ) : (
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2.5 max-h-72 overflow-y-auto scrollbar-thin pr-1">
                   {filteredImages.map((img) => {
-                    const active = selectedImages.includes(img.id);
+                    const active = selectedImageSet.has(img.id);
                     const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
+                    const showPoster = isVideo && Boolean(img.hasThumbnail);
                     return (
                       <button
                         key={img.id}
                         type="button"
                         onClick={() => toggleImage(img.id)}
                         className={cn(
-                          "relative aspect-square rounded-xl overflow-hidden border-2 transition-all text-left group",
+                          "relative aspect-square rounded-xl overflow-hidden border-2 transition-[border-color,box-shadow,transform] text-left group animate-card-in active:scale-[0.97]",
                           active
                             ? "border-sky-500 ring-2 ring-sky-200"
                             : "border-transparent hover:border-slate-300"
                         )}
                       >
-                        {isVideo ? (
+                        {showPoster ? (
+                          <div className="relative h-full w-full bg-slate-950">
+                            <img src={img.thumbnailUrl} alt={img.fileName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                            <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                              <span className="rounded-full bg-black/60 p-2 text-white"><Film className="h-5 w-5" /></span>
+                            </span>
+                          </div>
+                        ) : isVideo ? (
                           <div className="relative h-full w-full bg-slate-950">
                             <video src={img.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-label={`Pratonton ${img.fileName}`} />
                             <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -447,7 +499,7 @@ export default function SendPage() {
                             </span>
                           </div>
                         ) : (
-                          <img src={img.thumbnailUrl} alt={img.fileName} className="w-full h-full object-cover" />
+                          <img src={img.thumbnailUrl} alt={img.fileName} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                         )}
                         <div
                           className={cn(
@@ -491,15 +543,22 @@ export default function SendPage() {
                       return next;
                     });
                     setDraggedImageId(null);
-                  }} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                  }} className="animate-card-in flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
                     <Badge className="bg-sky-600 text-white">{index + 1}</Badge>
                     {image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName) ? (
-                      <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md bg-slate-950">
-                        <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                        <Film className="absolute inset-0 m-auto h-4 w-4 text-white drop-shadow" />
-                      </div>
+                      image.hasThumbnail ? (
+                        <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md bg-slate-950">
+                          <img src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                          <Film className="absolute inset-0 m-auto h-4 w-4 text-white drop-shadow" />
+                        </div>
+                      ) : (
+                        <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md bg-slate-950">
+                          <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                          <Film className="absolute inset-0 m-auto h-4 w-4 text-white drop-shadow" />
+                        </div>
+                      )
                     ) : (
-                      <img src={image.thumbnailUrl} alt="" className="h-9 w-9 rounded-md object-cover" />
+                      <img src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="h-9 w-9 rounded-md object-cover" />
                     )}
                     <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">{image.fileName}</span>
                     <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === 0} onClick={() => moveSelectedImage(image.id, -1)} aria-label="Alih ke atas">↑</Button>
@@ -562,14 +621,14 @@ export default function SendPage() {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto scrollbar-thin pr-1">
                   {filteredGroups.map((g) => {
-                    const active = selectedGroups.includes(g.id);
+                    const active = selectedGroupSet.has(g.id);
                     return (
                       <button
                         key={g.id}
                         type="button"
                         onClick={() => toggleGroup(g.id)}
                         className={cn(
-                          "flex items-center gap-3 p-3 rounded-xl border text-left transition-all",
+                          "animate-card-in flex items-center gap-3 p-3 rounded-xl border text-left transition-[border-color,background-color,transform] active:scale-[0.98]",
                           active
                             ? "border-sky-500 bg-sky-50/70"
                             : "border-slate-200/80 hover:bg-slate-50"
@@ -716,7 +775,7 @@ export default function SendPage() {
                       <Film className="absolute inset-0 m-auto h-6 w-6 text-white drop-shadow" />
                     </div>
                   ) : (
-                    <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />
+                    <img key={image.id} src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="aspect-square w-full rounded-lg object-cover" />
                   );
                 })}</div>}
                 <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
@@ -781,7 +840,7 @@ export default function SendPage() {
                       <Film className="absolute inset-0 m-auto h-6 w-6 text-white drop-shadow" />
                     </div>
                   ) : (
-                    <img key={image.id} src={image.thumbnailUrl} alt="" className="aspect-square w-full rounded-lg object-cover" />
+                    <img key={image.id} src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="aspect-square w-full rounded-lg object-cover" />
                   );
                 })}</div>}
               <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
@@ -823,9 +882,31 @@ export default function SendPage() {
                 <Progress value={progressPct} className="h-2.5" />
               </div>
 
+              {(activeJob.media?.length ?? 0) > 0 && (
+                <div className="max-h-40 space-y-2 overflow-y-auto scrollbar-thin rounded-xl border border-slate-200 bg-slate-50/60 p-2.5">
+                  <p className="text-[11px] font-semibold text-slate-600">
+                    Media dalam batch ({activeJob.media.filter((item) => item.status === "success").length}/{activeJob.media.length} selesai)
+                  </p>
+                  {activeJob.media.map((item) => (
+                    <div key={item.id} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="min-w-0 truncate font-medium text-slate-700">{item.originalName}</span>
+                        <span className={cn(
+                          "shrink-0 tabular-nums font-semibold",
+                          item.status === "success" ? "text-emerald-600" : item.status === "failed" ? "text-rose-600" : "text-sky-600"
+                        )}>
+                          {item.status === "queued" ? "menunggu" : item.status} · {item.progress}%
+                        </span>
+                      </div>
+                      <Progress value={item.progress} className="h-1.5" />
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {sending && <div className={cn("rounded-xl border px-3 py-2 text-xs", cancelRequested ? "border-amber-200 bg-amber-50 text-amber-800" : "border-sky-100 bg-sky-50 text-sky-800")}>{cancelRequested ? "Pembatalan diminta. Sistem sedang menamatkan permintaan Telegram yang sudah bermula dan tidak akan memulakan batch baharu." : "Anda boleh membatalkan pada bila-bila masa. Permintaan yang sudah dihantar kepada Telegram mungkin masih selesai."}</div>}
               <div className="rounded-xl bg-slate-950 text-slate-200 p-3.5 h-56 overflow-y-auto scrollbar-thin font-mono text-[11px] space-y-1.5">
-                <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">{logLogoFailed ? <Send className="h-5 w-5 text-sky-400" /> : <img src="/brand/tsend-logo-dark.svg" alt="Tsend" className="h-6 w-auto object-contain" onError={() => setLogLogoFailed(true)} />}<span className="text-[10px] text-slate-500">LOG PENGHANTARAN</span></div>
+                <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">{logLogoFailed ? <Send className="h-5 w-5 text-sky-400" /> : <img src="/brand/tsend-logo-dark.svg" alt="Tsend" loading="lazy" decoding="async" className="h-6 w-auto object-contain" onError={() => setLogLogoFailed(true)} />}<span className="text-[10px] text-slate-500">LOG PENGHANTARAN</span></div>
                 {logs.length === 0 ? (
                   <p className="text-slate-500">Menunggu respons daripada Telegram...</p>
                 ) : (

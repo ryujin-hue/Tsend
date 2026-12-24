@@ -19,14 +19,17 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { cn, formatFileSize } from "@/lib/utils";
 import { toast } from "sonner";
-import { ALLOWED_TYPES, MAX_FILE_SIZE, MAX_VIDEO_SIZE } from "@/lib/config";
-import { addImageFiles } from "@/lib/local-store";
+import { ALLOWED_ACCEPT, ALLOWED_TYPES, MAX_BATCH_FILES, MAX_FILE_SIZE, MAX_SESSION_BYTES, MAX_VIDEO_SIZE } from "@/lib/config";
+import { addImageFiles, type MediaQueueUpdate } from "@/lib/local-store";
+import { detectFileMedia } from "@/lib/media-client";
+import { createRafBatcher } from "@/lib/perf";
 
 interface QueuedFile {
   id: string;
   file: File;
   preview: string;
-  status: "pending" | "saving" | "completed" | "error";
+  status: "checking" | "pending" | "saving" | "completed" | "error";
+  progress: number;
   error?: string;
 }
 
@@ -51,41 +54,88 @@ export default function UploadPage() {
   }, []);
 
   const enqueueFiles = (incoming: File[]) => {
-    const next: QueuedFile[] = [];
+    const created: QueuedFile[] = [];
+    const checks: Array<{ id: string; file: File }> = [];
+    const existing = filesRef.current;
+    let totalBytes = existing.reduce((sum, item) => sum + item.file.size, 0);
+
     for (const incomingFile of incoming) {
       const extension = incomingFile.name.split(".").pop()?.toLowerCase() ?? "";
       const inferredType =
         incomingFile.type ||
         (extension === "mp4" ? "video/mp4" :
+          extension === "mov" ? "video/quicktime" :
+          extension === "webm" ? "video/webm" :
           extension === "jpg" || extension === "jpeg" ? "image/jpeg" :
           extension === "png" ? "image/png" :
           extension === "gif" ? "image/gif" :
           extension === "webp" ? "image/webp" : "");
-      const isVideo = inferredType === "video/mp4" || extension === "mp4";
+      const isVideo = inferredType.startsWith("video/");
       const file = incomingFile.type === inferredType
         ? incomingFile
         : new File([incomingFile], incomingFile.name, { type: inferredType, lastModified: incomingFile.lastModified });
+      const id = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const preview = URL.createObjectURL(file);
 
       if (!ALLOWED_TYPES.includes(inferredType)) {
+        URL.revokeObjectURL(preview);
         toast.error(`Format tidak disokong: ${incomingFile.name}`);
         continue;
       }
       if (isVideo && file.size > MAX_VIDEO_SIZE) {
+        URL.revokeObjectURL(preview);
         toast.error(`Video melebihi had 50MB: ${file.name}`);
         continue;
       }
       if (!isVideo && file.size > MAX_FILE_SIZE && !optimizeLarge) {
+        URL.revokeObjectURL(preview);
         toast.error(`Saiz gambar melebihi 10MB: ${file.name}`);
         continue;
       }
-      next.push({
-        id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        file,
-        preview: URL.createObjectURL(file),
-        status: "pending",
-      });
+      if (existing.length + created.length >= MAX_BATCH_FILES) {
+        URL.revokeObjectURL(preview);
+        toast.error(`Had ${MAX_BATCH_FILES} fail setiap sesi dicapai.`);
+        break;
+      }
+      if (totalBytes + file.size > MAX_SESSION_BYTES) {
+        URL.revokeObjectURL(preview);
+        toast.error(`Jumlah saiz sesi melebihi had. Fail ditolak: ${file.name}`);
+        continue;
+      }
+
+      // Show the local preview immediately (0 ms) and verify magic bytes async.
+      totalBytes += file.size;
+      created.push({ id, file, preview, status: "checking", progress: 0 });
+      checks.push({ id, file });
     }
-    if (next.length) setFiles((prev) => [...prev, ...next]);
+    if (!created.length) return;
+    filesRef.current = [...existing, ...created];
+    setFiles((prev) => [...prev, ...created]);
+
+    // First defense layer: verify magic bytes after the preview is on screen.
+    void Promise.all(
+      checks.map(async (entry) => ({ ...entry, ok: Boolean(await detectFileMedia(entry.file)) }))
+    ).then((results) => {
+      const invalid = results.filter((entry) => !entry.ok);
+      const invalidIds = new Set(invalid.map((entry) => entry.id));
+      setFiles((prev) =>
+        prev.map((item) => {
+          if (invalidIds.has(item.id)) {
+            return {
+              ...item,
+              status: "error",
+              progress: 0,
+              error: "Kandungan fail tidak sepadan dengan jenis media (magic bytes tidak sah).",
+            };
+          }
+          if (item.status === "checking") return { ...item, status: "pending" };
+          return item;
+        })
+      );
+      for (const entry of invalid) {
+        toast.error(`Fail tidak sah disekat: ${entry.file.name}`);
+      }
+    });
   };
 
   const removeFile = (id: string) => {
@@ -105,50 +155,85 @@ export default function UploadPage() {
   const handleSaveAll = async () => {
     const pending = files.filter((f) => f.status === "pending");
     if (!pending.length) return;
+    const pendingIds = new Set(pending.map((p) => p.id));
+    const outcomes = new Map<string, { status: "success" | "failed"; error?: string }>();
 
     setUploading(true);
     setProgress(0);
     setFiles((prev) =>
-      prev.map((f) => (f.status === "pending" ? { ...f, status: "saving" } : f))
+      prev.map((f) => (pendingIds.has(f.id) ? { ...f, status: "saving", progress: 0, error: undefined } : f))
     );
+
+    // Coalesce fast progress ticks into one render per animation frame.
+    let pendingItemUpdates = new Map<string, MediaQueueUpdate>();
+    const itemFlusher = createRafBatcher<void>(() => {
+      if (!pendingItemUpdates.size) return;
+      const batch = pendingItemUpdates;
+      pendingItemUpdates = new Map();
+      setFiles((prev) =>
+        prev.map((f) => {
+          const update = batch.get(f.id);
+          if (!update) return f;
+          if (update.status === "uploading") return { ...f, status: "saving", progress: update.progress };
+          if (update.status === "success") return { ...f, status: "completed", progress: 100, error: undefined };
+          if (update.status === "failed") return { ...f, status: "error", progress: 100, error: update.error };
+          return f;
+        })
+      );
+    });
+    const progressFlusher = createRafBatcher<number>((value) => setProgress(value));
 
     try {
       await addImageFiles(
         pending.map((p) => p.file),
         (done, total) => {
-          setProgress(Math.round((done / total) * 100));
+          progressFlusher.push(Math.round((done / total) * 100));
         },
-        optimizeLarge
+        optimizeLarge,
+        (index, update) => {
+          const queueId = pending[index]?.id;
+          if (!queueId) return;
+          if (update.status === "success") outcomes.set(queueId, { status: "success" });
+          if (update.status === "failed") outcomes.set(queueId, { status: "failed", error: update.error });
+          pendingItemUpdates.set(queueId, update);
+          itemFlusher.push();
+        }
       );
+      itemFlusher.flush();
+      progressFlusher.flush();
 
-      setFiles((prev) =>
-        prev.map((f) =>
-          pending.some((p) => p.id === f.id) ? { ...f, status: "completed" } : f
-        )
-      );
-      toast.success(`${pending.length} fail media berjaya disimpan dalam pelayar anda!`);
+      const savedCount = Array.from(outcomes.values()).filter((o) => o.status === "success").length;
+      const failedCount = Array.from(outcomes.values()).filter((o) => o.status === "failed").length;
+      if (failedCount === 0 && savedCount > 0) {
+        toast.success(`${savedCount} fail media berjaya disimpan dalam pelayar anda!`);
+      } else if (savedCount > 0) {
+        toast.warning(`${savedCount} fail berjaya disimpan, ${failedCount} gagal. Semak senarai di bawah.`);
+      } else {
+        toast.error("Tiada fail disimpan. Semak ralat pada senarai.");
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Gagal menyimpan gambar";
       setFiles((prev) =>
         prev.map((f) =>
-          pending.some((p) => p.id === f.id)
-            ? { ...f, status: "error", error: msg }
-            : f
+          pendingIds.has(f.id) ? { ...f, status: "error", error: msg } : f
         )
       );
       toast.error(msg);
     } finally {
+      itemFlusher.flush();
+      progressFlusher.flush();
       setUploading(false);
     }
   };
 
   const pendingCount = files.filter((f) => f.status === "pending").length;
+  const checkingCount = files.filter((f) => f.status === "checking").length;
   const completedCount = files.filter((f) => f.status === "completed").length;
   const errorCount = files.filter((f) => f.status === "error").length;
 
   const retryFailed = () => {
     setFiles((prev) => prev.map((file) =>
-      file.status === "error" ? { ...file, status: "pending", error: undefined } : file
+      file.status === "error" ? { ...file, status: "pending", progress: 0, error: undefined } : file
     ));
   };
 
@@ -215,7 +300,7 @@ export default function UploadPage() {
           ref={folderInputRef}
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/gif,image/webp,video/mp4"
+          accept={ALLOWED_ACCEPT}
           className="hidden"
           {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
           onChange={(e) => {
@@ -227,7 +312,7 @@ export default function UploadPage() {
           ref={inputRef}
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/gif,image/webp,video/mp4"
+          accept={ALLOWED_ACCEPT}
           className="hidden"
           onChange={(e) => {
             if (e.target.files) enqueueFiles(Array.from(e.target.files));
@@ -241,7 +326,7 @@ export default function UploadPage() {
           Seret & lepas gambar atau video di sini, atau klik untuk memilih
         </h2>
         <p className="text-xs text-slate-500 mt-1.5">
-          Menyokong JPEG, PNG, GIF, WEBP & MP4 (video sehingga 50MB). Pilih banyak fail atau satu folder; struktur subfolder dikekalkan.
+          Menyokong JPEG, PNG, GIF, WEBP, MP4, MOV & WEBM (gambar sehingga 10MB, video sehingga 50MB). Pilih banyak fail atau satu folder; struktur subfolder dikekalkan.
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2" onClick={(event) => event.stopPropagation()}>
           <Button type="button" variant="outline" size="sm" className="rounded-xl bg-white" onClick={() => folderInputRef.current?.click()}>
@@ -271,7 +356,7 @@ export default function UploadPage() {
                 Baris Gilir ({files.length} fail)
               </h2>
               <p className="text-xs text-slate-500">
-                {pendingCount} menunggu · {completedCount} disimpan
+                {pendingCount} menunggu{checkingCount > 0 ? ` · ${checkingCount} menyemak` : ""} · {completedCount} disimpan
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -333,24 +418,27 @@ export default function UploadPage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {group.items.map((item) => (
-                    <div key={item.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-200/80 bg-slate-50/40">
+                    <div key={item.id} className="animate-card-in flex items-center gap-3 p-3 rounded-xl border border-slate-200/80 bg-slate-50/40">
                       {group.key === "videos" ? (
                         <video src={item.preview} muted playsInline preload="metadata" className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0" />
                       ) : (
-                        <img src={item.preview} alt={item.file.name} className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0" />
+                        <img src={item.preview} alt={item.file.name} loading="lazy" decoding="async" className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0" />
                       )}
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-900 truncate">{item.file.name}</p>
                         <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">{formatFileSize(item.file.size)}</p>
                         <div className="mt-1">
                           {item.status === "completed" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600"><CheckCircle2 className="h-3 w-3" /> Disimpan</span>}
-                          {item.status === "saving" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600"><Loader2 className="h-3 w-3 animate-spin" /> Menyimpan...</span>}
+                          {item.status === "saving" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600"><Loader2 className="h-3 w-3 animate-spin" /> Menyimpan... {item.progress}%</span>}
                           {item.status === "error" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600"><AlertCircle className="h-3 w-3" /> Gagal</span>}
                           {item.status === "pending" && <span className="text-[11px] text-slate-400">Menunggu</span>}
+                          {item.status === "checking" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500"><Loader2 className="h-3 w-3 animate-spin" /> Menyemak...</span>}
                         </div>
+                        {item.status === "saving" && <Progress value={item.progress} className="mt-1.5 h-1.5" />}
+                        {item.status === "error" && item.error && <p className="mt-1 break-words text-[10px] leading-snug text-rose-600">{item.error}</p>}
                       </div>
                       {item.status !== "saving" && (
-                        <button onClick={() => removeFile(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" aria-label={`Remove ${item.file.name}`}>
+                        <button onClick={() => removeFile(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-[color,background-color,transform] active:scale-90" aria-label={`Remove ${item.file.name}`}>
                           <X className="h-4 w-4" />
                         </button>
                       )}

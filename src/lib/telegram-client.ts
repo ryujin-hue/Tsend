@@ -1,8 +1,11 @@
 import { BOT_TOKEN_HEADER } from "./client-token";
+import { SEND_CONCURRENCY } from "./config";
+import { runConcurrent } from "./media-queue";
 import {
   getImageRecordById,
   updateImagesStatus,
   updateJob,
+  type MediaStatus,
   type SendJobItem,
   type SendRecordItem,
   type WatermarkSettings,
@@ -166,7 +169,6 @@ export async function fetchRecentChats(botToken: string): Promise<DetectedChat[]
   return Array.from(map.values());
 }
 
-
 export interface CreatedForumTopic {
   messageThreadId: number;
   name: string;
@@ -275,26 +277,26 @@ async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise
         context.globalAlpha = 1;
       }
     } else {
-    const fontSize = Math.max(16, Math.round(Math.min(canvas.width, canvas.height) * 0.035));
-    const padding = Math.max(12, Math.round(fontSize * 0.65));
-    context.font = `600 ${fontSize}px Arial, sans-serif`;
-    context.textBaseline = "middle";
-    const textWidth = context.measureText(settings.text).width;
-    let x = padding;
-    let y = canvas.height / 2;
-    if (settings.position === "bottom-right") {
-      x = Math.max(padding, canvas.width - textWidth - padding);
-      y = canvas.height - padding - fontSize / 2;
-    } else if (settings.position === "bottom-left") {
-      y = canvas.height - padding - fontSize / 2;
-    } else {
-      x = Math.max(padding, (canvas.width - textWidth) / 2);
-    }
-    context.globalAlpha = Math.min(1, Math.max(0.1, settings.opacity));
-    context.fillStyle = "#ffffff";
-    context.shadowColor = "rgba(0,0,0,0.7)";
-    context.shadowBlur = Math.max(2, fontSize * 0.15);
-    context.fillText(settings.text, x, y);
+      const fontSize = Math.max(16, Math.round(Math.min(canvas.width, canvas.height) * 0.035));
+      const padding = Math.max(12, Math.round(fontSize * 0.65));
+      context.font = `600 ${fontSize}px Arial, sans-serif`;
+      context.textBaseline = "middle";
+      const textWidth = context.measureText(settings.text).width;
+      let x = padding;
+      let y = canvas.height / 2;
+      if (settings.position === "bottom-right") {
+        x = Math.max(padding, canvas.width - textWidth - padding);
+        y = canvas.height - padding - fontSize / 2;
+      } else if (settings.position === "bottom-left") {
+        y = canvas.height - padding - fontSize / 2;
+      } else {
+        x = Math.max(padding, (canvas.width - textWidth) / 2);
+      }
+      context.globalAlpha = Math.min(1, Math.max(0.1, settings.opacity));
+      context.fillStyle = "#ffffff";
+      context.shadowColor = "rgba(0,0,0,0.7)";
+      context.shadowBlur = Math.max(2, fontSize * 0.15);
+      context.fillText(settings.text, x, y);
     }
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Gagal menghasilkan imej tera air.")), "image/jpeg", 0.92);
@@ -314,6 +316,13 @@ function expandCaption(template: string, fileName: string, index: number): strin
   const formattedDate = `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
   const filename = fileName.replace(/\.[^.]+$/, "");
   return template.replace(/\{filename\}/g, filename).replace(/\{index\}/g, String(index)).replace(/\{date\}/g, formattedDate);
+}
+
+/** Choose the Telegram method that matches the real media type. */
+function telegramMethodForMime(mimeType: string): "sendPhoto" | "sendVideo" | "sendDocument" {
+  if (mimeType === "image/jpeg" || mimeType === "image/png") return "sendPhoto";
+  if (mimeType === "video/mp4") return "sendVideo";
+  return "sendDocument";
 }
 
 const cancelRequestedJobs = new Set<string>();
@@ -344,6 +353,8 @@ export async function executeSendJob(
   } catch { /* Ignore unavailable storage. */ }
   const job: SendJobItem = {
     ...initialJob,
+    batchId: initialJob.batchId || initialJob.id,
+    media: (initialJob.media || []).map((item) => ({ ...item })),
     status: "processing",
     startedAt: new Date().toISOString(),
     records: initialJob.records.map((r) => ({ ...r })),
@@ -354,6 +365,7 @@ export async function executeSendJob(
       if (r.status === "failed") {
         r.status = "pending";
         r.errorMessage = null;
+        r.progress = 0;
       }
     }
     job.failedSends = 0;
@@ -368,8 +380,35 @@ export async function executeSendJob(
     }
   };
 
+  const jobSnapshot = (): SendJobItem => ({
+    ...job,
+    media: job.media.map((item) => ({ ...item })),
+    records: job.records.map((r) => ({ ...r })),
+  });
+
+  const setMediaState = (imageId: string, status: MediaStatus, progress: number) => {
+    for (const item of job.media) {
+      if (item.id !== imageId) continue;
+      item.status = status;
+      item.progress = Math.min(100, Math.max(0, Math.round(progress)));
+    }
+  };
+
+  // Aggregate the per-target record states into one media status.
+  const refreshMediaStatus = (imageId: string) => {
+    const related = job.records.filter((r) => r.imageId === imageId);
+    if (!related.length) return;
+    const anyFailed = related.some((r) => r.status === "failed");
+    const anyPending = related.some((r) => r.status === "pending");
+    if (anyPending) {
+      setMediaState(imageId, "uploading", 50);
+      return;
+    }
+    setMediaState(imageId, anyFailed ? "failed" : "success", 100);
+  };
+
   updateJob(job);
-  options.onUpdate({ ...job }, { msg: `Memulakan penghantaran (${job.records.filter(r => r.status === "pending").length} item)...`, status: "info", time: new Date().toLocaleTimeString() });
+  options.onUpdate(jobSnapshot(), { msg: `Memulakan penghantaran (${job.records.filter(r => r.status === "pending").length} item)...`, status: "info", time: new Date().toLocaleTimeString() });
 
   const recalcCounts = () => {
     job.completedSends = job.records.filter((r) => r.status === "sent").length;
@@ -380,14 +419,11 @@ export async function executeSendJob(
     const retryDelay = getRetryDelay(error);
     if (retryDelay === null) return false;
     const seconds = Math.ceil(retryDelay / 1000);
-    options.onUpdate(
-      { ...job, records: job.records.map((record) => ({ ...record })) },
-      {
-        msg: `Telegram meminta jeda ${seconds}s sebelum mencuba semula ${target}.`,
-        status: "info",
-        time: new Date().toLocaleTimeString(),
-      }
-    );
+    options.onUpdate(jobSnapshot(), {
+      msg: `Telegram meminta jeda ${seconds}s sebelum mencuba semula ${target}.`,
+      status: "info",
+      time: new Date().toLocaleTimeString(),
+    });
     // Wait in short slices so the user can cancel even when Telegram
     // returns a long retry_after value.
     const deadline = Date.now() + retryDelay;
@@ -399,145 +435,163 @@ export async function executeSendJob(
   };
 
   const pendingRecords = job.records.filter((r) => r.status === "pending");
+  const mimeForImage = (imageId: string) => job.media.find((item) => item.id === imageId)?.mimeType;
+
+  type SendTask = { kind: "single"; record: SendRecordItem } | { kind: "album"; records: SendRecordItem[] };
+  const tasks: SendTask[] = [];
+
+  const isAlbumCompatible = (record: SendRecordItem) => {
+    const mime = mimeForImage(record.imageId);
+    // Legacy jobs have no media snapshot; keep the old album behaviour.
+    if (!mime) return true;
+    return mime === "image/jpeg" || mime === "image/png" || mime === "video/mp4";
+  };
 
   if (job.sendAsAlbum && pendingRecords.length > 1) {
-    // Group by target chat
+    // Group by target chat, then split media into album batches. All batches
+    // run through the shared concurrency pool below.
     const byGroup = new Map<string, SendRecordItem[]>();
     for (const rec of pendingRecords) {
       const list = byGroup.get(rec.groupId) ?? [];
       list.push(rec);
       byGroup.set(rec.groupId, list);
     }
-
-    // Fan out to every selected group concurrently. Each group keeps its own
-    // sequential album queue so Telegram receives batches in order per chat.
-    await Promise.all(Array.from(byGroup.values(), async (groupRecords) => {
-      if (shouldCancel()) return;
-      const batchSize = Math.min(Math.max(2, job.albumSize), 10);
-
-      const totalBatches = Math.ceil(groupRecords.length / batchSize);
-      for (let i = 0; i < groupRecords.length; i += batchSize) {
-        if (shouldCancel()) break;
-        const batch = groupRecords.slice(i, i + batchSize);
-        options.onUpdate(
-          { ...job, records: job.records.map((record) => ({ ...record })) },
-          {
-            msg: `Menyediakan batch ${Math.floor(i / batchSize) + 1}/${totalBatches} (${batch.length} media) untuk "${batch[0].groupTitle}"...`,
-            status: "info",
-            time: new Date().toLocaleTimeString(),
-          }
-        );
-
-        // If only 1 item left in batch, send as single photo
-        if (batch.length === 1) {
-          await sendSingleRecord(batch[0]);
-          continue;
-        }
-
-        try {
-          const formData = new FormData();
-          formData.append("chat_id", batch[0].groupChatId);
-          if (batch[0].messageThreadId != null) {
-            formData.append("message_thread_id", String(batch[0].messageThreadId));
-          }
-          const media = [];
-
-          for (let idx = 0; idx < batch.length; idx++) {
-            const rec = batch[idx];
-            const img = await getImageRecordById(rec.imageId);
-            if (!img) {
-              throw new Error(`Gambar "${rec.imageName}" tidak dijumpai dalam pelayar.`);
-            }
-            const fieldName = `file${idx}`;
-            const uploadBlob = await applyWatermark(img.blob, job.watermark);
-            const uploadFile = toUploadFile(uploadBlob, img.fileName);
-            formData.append(fieldName, uploadFile, uploadFile.name);
-            const itemCaption =
-              idx === 0
-                ? (job.caption ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1) : img.caption || undefined)
-                : undefined;
-            media.push({
-              type: img.mimeType === "video/mp4" ? "video" : "photo",
-              media: `attach://${fieldName}`,
-              ...(itemCaption ? { caption: itemCaption, parse_mode: "HTML" } : {}),
-            });
-          }
-
-          // Stop before starting a new Telegram request if cancellation arrived during file preparation.
-          if (shouldCancel()) break;
-          formData.append("media", JSON.stringify(media));
-          let res: TelegramApiResult<Array<{ message_id: number }>> | null = null;
-          while (!shouldCancel()) {
-            res = await callTelegram<Array<{ message_id: number }>>(
-              botToken,
-              "sendMediaGroup",
-              { httpMethod: "POST", formData }
-            );
-            if (res.ok || !isRetryableTelegramError(res)) break;
-            const canContinue = await waitForTelegramRateLimit(res, "album");
-            if (!canContinue) break;
-          }
-
-          // A request already accepted by Telegram must still be recorded as sent,
-          // even if the user pressed Cancel while the network request was in flight.
-          if (!res?.ok && shouldCancel()) break;
-          if (!res?.ok) {
-            throw new Error(res?.description || "Gagal menghantar album");
-          }
-
-          const now = new Date().toISOString();
-          batch.forEach((rec, idx) => {
-            rec.status = "sent";
-            rec.sentAt = now;
-            rec.updatedAt = now;
-            rec.errorMessage = null;
-            rec.telegramMsgId = res.result?.[idx]?.message_id
-              ? String(res.result[idx].message_id)
-              : null;
-          });
-          await updateImagesStatus(batch.map((r) => r.imageId), "sent");
-          recalcCounts();
-          updateJob(job);
-          options.onUpdate(
-            { ...job, records: job.records.map((r) => ({ ...r })) },
-            {
-              msg: `Album (${batch.length} media) dihantar ke "${batch[0].groupTitle}"`,
-              status: "sent",
-              time: new Date().toLocaleTimeString(),
-            }
-          );
-        } catch (err) {
-          if (shouldCancel()) {
-            updateJob(job);
-            break;
-          }
-          const message = err instanceof Error ? err.message : "Ralat tidak diketahui";
-          const now = new Date().toISOString();
-          for (const rec of batch) {
-            rec.status = "failed";
-            rec.errorMessage = message;
-            rec.retryCount += 1;
-            rec.updatedAt = now;
-          }
-          await updateImagesStatus(batch.map((r) => r.imageId), "failed");
-          recalcCounts();
-          updateJob(job);
-          options.onUpdate(
-            { ...job, records: job.records.map((r) => ({ ...r })) },
-            {
-              msg: `Gagal hantar album ke "${batch[0].groupTitle}": ${message}`,
-              status: "failed",
-              time: new Date().toLocaleTimeString(),
-            }
-          );
-        }
-
+    const batchSize = Math.min(Math.max(2, job.albumSize), 10);
+    for (const groupRecords of byGroup.values()) {
+      const albumRecords: SendRecordItem[] = [];
+      for (const rec of groupRecords) {
+        if (isAlbumCompatible(rec)) albumRecords.push(rec);
+        else tasks.push({ kind: "single", record: rec });
       }
-    }));
+      for (let i = 0; i < albumRecords.length; i += batchSize) {
+        const batch = albumRecords.slice(i, i + batchSize);
+        if (batch.length === 1) tasks.push({ kind: "single", record: batch[0] });
+        else tasks.push({ kind: "album", records: batch });
+      }
+    }
   } else {
-    for (const rec of pendingRecords) {
-      if (shouldCancel()) break;
-      await sendSingleRecord(rec);
+    for (const rec of pendingRecords) tasks.push({ kind: "single", record: rec });
+  }
+
+  // Bounded concurrency: up to SEND_CONCURRENCY tasks in flight. One failed
+  // file or batch never cancels the other tasks.
+  await runConcurrent(
+    tasks,
+    async (task) => {
+      if (shouldCancel()) return;
+      if (task.kind === "single") await sendSingleRecord(task.record);
+      else await sendAlbumBatch(task.records);
+    },
+    SEND_CONCURRENCY
+  );
+
+  async function sendAlbumBatch(batch: SendRecordItem[]) {
+    if (shouldCancel()) return;
+    for (const rec of batch) setMediaState(rec.imageId, "uploading", 25);
+    updateJob(job);
+    options.onUpdate(jobSnapshot(), {
+      msg: `Menyediakan batch (${batch.length} media) untuk "${batch[0].groupTitle}"...`,
+      status: "info",
+      time: new Date().toLocaleTimeString(),
+    });
+
+    try {
+      const formData = new FormData();
+      formData.append("chat_id", batch[0].groupChatId);
+      if (batch[0].messageThreadId != null) {
+        formData.append("message_thread_id", String(batch[0].messageThreadId));
+      }
+      const media = [];
+
+      for (let idx = 0; idx < batch.length; idx++) {
+        const rec = batch[idx];
+        const img = await getImageRecordById(rec.imageId);
+        if (!img) {
+          throw new Error(`Gambar "${rec.imageName}" tidak dijumpai dalam pelayar.`);
+        }
+        const fieldName = `file${idx}`;
+        const uploadBlob = await applyWatermark(img.blob, job.watermark);
+        const uploadFile = toUploadFile(uploadBlob, img.safeFileName || img.fileName);
+        formData.append(fieldName, uploadFile, uploadFile.name);
+        const itemCaption =
+          idx === 0
+            ? (job.caption ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1) : img.caption || undefined)
+            : undefined;
+        media.push({
+          type: img.mimeType === "video/mp4" ? "video" : "photo",
+          media: `attach://${fieldName}`,
+          ...(itemCaption ? { caption: itemCaption, parse_mode: "HTML" } : {}),
+        });
+        setMediaState(rec.imageId, "uploading", 60);
+      }
+
+      // Stop before starting a new Telegram request if cancellation arrived during file preparation.
+      if (shouldCancel()) return;
+      updateJob(job);
+      options.onUpdate(jobSnapshot());
+      formData.append("media", JSON.stringify(media));
+      let res: TelegramApiResult<Array<{ message_id: number }>> | null = null;
+      while (!shouldCancel()) {
+        res = await callTelegram<Array<{ message_id: number }>>(
+          botToken,
+          "sendMediaGroup",
+          { httpMethod: "POST", formData }
+        );
+        if (res.ok || !isRetryableTelegramError(res)) break;
+        const canContinue = await waitForTelegramRateLimit(res, "album");
+        if (!canContinue) break;
+      }
+
+      // A request already accepted by Telegram must still be recorded as sent,
+      // even if the user pressed Cancel while the network request was in flight.
+      if (!res?.ok && shouldCancel()) return;
+      if (!res?.ok) {
+        throw new Error(res?.description || "Gagal menghantar album");
+      }
+
+      const now = new Date().toISOString();
+      batch.forEach((rec, idx) => {
+        rec.status = "sent";
+        rec.sentAt = now;
+        rec.updatedAt = now;
+        rec.progress = 100;
+        rec.errorMessage = null;
+        rec.telegramMsgId = res.result?.[idx]?.message_id
+          ? String(res.result[idx].message_id)
+          : null;
+        refreshMediaStatus(rec.imageId);
+      });
+      await updateImagesStatus(batch.map((r) => r.imageId), "sent");
+      recalcCounts();
+      updateJob(job);
+      options.onUpdate(jobSnapshot(), {
+        msg: `Album (${batch.length} media) dihantar ke "${batch[0].groupTitle}"`,
+        status: "sent",
+        time: new Date().toLocaleTimeString(),
+      });
+    } catch (err) {
+      if (shouldCancel()) {
+        updateJob(job);
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Ralat tidak diketahui";
+      const now = new Date().toISOString();
+      for (const rec of batch) {
+        rec.status = "failed";
+        rec.errorMessage = message;
+        rec.retryCount += 1;
+        rec.updatedAt = now;
+        rec.progress = 100;
+        refreshMediaStatus(rec.imageId);
+      }
+      await updateImagesStatus(batch.map((r) => r.imageId), "failed");
+      recalcCounts();
+      updateJob(job);
+      options.onUpdate(jobSnapshot(), {
+        msg: `Gagal hantar album ke "${batch[0].groupTitle}": ${message}`,
+        status: "failed",
+        time: new Date().toLocaleTimeString(),
+      });
     }
   }
 
@@ -545,6 +599,9 @@ export async function executeSendJob(
     let attempt = 0;
     let lastError = "";
     let success = false;
+    setMediaState(rec.imageId, "uploading", 25);
+    updateJob(job);
+    options.onUpdate(jobSnapshot());
 
     // Telegram may return 429 repeatedly during large multi-group sends.
     // Keep retrying using Telegram's retry_after instead of failing after 3 attempts.
@@ -556,15 +613,16 @@ export async function executeSendJob(
           lastError = `Gambar "${rec.imageName}" tidak dijumpai dalam pelayar.`;
           break;
         }
+        const method = telegramMethodForMime(img.mimeType);
         const formData = new FormData();
         formData.append("chat_id", rec.groupChatId);
         if (rec.messageThreadId != null) {
           formData.append("message_thread_id", String(rec.messageThreadId));
         }
         const uploadBlob = await applyWatermark(img.blob, job.watermark);
-        const uploadFile = toUploadFile(uploadBlob, img.fileName);
-        const isVideo = img.mimeType === "video/mp4";
-        formData.append(isVideo ? "video" : "photo", uploadFile, uploadFile.name);
+        const uploadFile = toUploadFile(uploadBlob, img.safeFileName || img.fileName);
+        const field = method === "sendPhoto" ? "photo" : method === "sendVideo" ? "video" : "document";
+        formData.append(field, uploadFile, uploadFile.name);
         const caption = job.caption
           ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1)
           : img.caption || "";
@@ -575,9 +633,12 @@ export async function executeSendJob(
 
         // Do not start another upload if Cancel was pressed during preparation.
         if (shouldCancel()) break;
+        setMediaState(rec.imageId, "uploading", 60);
+        updateJob(job);
+        options.onUpdate(jobSnapshot());
         const res = await callTelegram<{ message_id: number }>(
           botToken,
-          isVideo ? "sendVideo" : "sendPhoto",
+          method,
           { httpMethod: "POST", formData }
         );
 
@@ -595,6 +656,7 @@ export async function executeSendJob(
         rec.status = "sent";
         rec.sentAt = now;
         rec.updatedAt = now;
+        rec.progress = 100;
         rec.errorMessage = null;
         rec.telegramMsgId = res.result?.message_id ? String(res.result.message_id) : null;
         await updateImagesStatus([rec.imageId], "sent");
@@ -612,13 +674,15 @@ export async function executeSendJob(
       rec.errorMessage = lastError;
       rec.retryCount += attempt;
       rec.updatedAt = new Date().toISOString();
+      rec.progress = 100;
       await updateImagesStatus([rec.imageId], "failed");
     }
 
+    refreshMediaStatus(rec.imageId);
     recalcCounts();
     updateJob(job);
     options.onUpdate(
-      { ...job, records: job.records.map((r) => ({ ...r })) },
+      jobSnapshot(),
       success
         ? {
             msg: `"${rec.imageName}" dihantar ke "${rec.groupTitle}"`,
@@ -636,6 +700,14 @@ export async function executeSendJob(
   }
 
   recalcCounts();
+  if (shouldCancel()) {
+    for (const item of job.media) {
+      if (item.status === "uploading" && !job.records.some((r) => r.imageId === item.id && r.status !== "pending")) {
+        item.status = "queued";
+        item.progress = 0;
+      }
+    }
+  }
   job.status = shouldCancel()
     ? "cancelled"
     : job.failedSends === job.totalSends && job.totalSends > 0
@@ -644,7 +716,7 @@ export async function executeSendJob(
   job.completedAt = new Date().toISOString();
   updateJob(job);
   options.onUpdate(
-    { ...job, records: job.records.map((r) => ({ ...r })) },
+    jobSnapshot(),
     {
       msg:
         job.status === "cancelled"

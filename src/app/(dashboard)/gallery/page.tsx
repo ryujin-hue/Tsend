@@ -1,25 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Search,
   Trash2,
   CheckCircle2,
-  X,
   Upload,
-  ChevronLeft,
-  ChevronRight,
   Image as ImageIcon,
   Film,
   Send,
-  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -27,13 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { cn, formatDate, formatFileSize } from "@/lib/utils";
+import { cn, formatFileSize } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   deleteImages,
@@ -43,6 +33,14 @@ import {
   updateImageCaption,
   type ImageItem,
 } from "@/lib/local-store";
+
+// Lightbox and video player are heavy; load them only when a preview opens.
+const MediaPreviewDialog = dynamic(() => import("@/components/media-preview-dialog"), {
+  ssr: false,
+  loading: () => null,
+});
+
+const SKELETON_CARDS = Array.from({ length: 8 });
 
 export default function GalleryPage() {
   const [items, setItems] = useState<ImageItem[]>([]);
@@ -57,6 +55,7 @@ export default function GalleryPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
   const itemsRef = useRef<ImageItem[]>([]);
+  const deferredSearch = useDeferredValue(search);
 
   const loadImages = async () => {
     setLoading(true);
@@ -77,7 +76,7 @@ export default function GalleryPage() {
   }, []);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const list = items.filter((img) => {
       const matchSearch =
         !q ||
@@ -94,7 +93,17 @@ export default function GalleryPage() {
     else if (sort === "largest") list.sort((a, b) => b.fileSize - a.fileSize);
     else if (sort === "name") list.sort((a, b) => a.fileName.localeCompare(b.fileName));
     return list;
-  }, [items, search, status, sort, mediaType]);
+  }, [items, deferredSearch, status, sort, mediaType]);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  const counts = useMemo(() => {
+    let videos = 0;
+    for (const item of items) {
+      if (item.mimeType.startsWith("video/") || /\.mp4$/i.test(item.fileName)) videos += 1;
+    }
+    return { all: items.length, videos, images: items.length - videos };
+  }, [items]);
 
   const activePreview =
     previewIdx !== null && filtered[previewIdx] ? filtered[previewIdx] : null;
@@ -117,15 +126,26 @@ export default function GalleryPage() {
   const handleDelete = async () => {
     const ids = deleteTarget;
     if (!ids?.length || deleting) return;
+    const idSet = new Set(ids);
+    const previous = itemsRef.current;
+    const remaining = previous.filter((item) => !idSet.has(item.id));
+    const removed = previous.filter((item) => idSet.has(item.id));
+
     setDeleting(true);
+    // Optimistic UI: cards disappear immediately while IndexedDB deletes.
+    itemsRef.current = remaining;
+    setItems(remaining);
+    setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
+    if (activePreview && idSet.has(activePreview.id)) setPreviewIdx(null);
+    setDeleteTarget(null);
+
     try {
       await deleteImages(ids);
-      setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
-      setPreviewIdx(null);
-      setDeleteTarget(null);
+      revokeImageItems(removed);
       toast.success(`${ids.length} gambar dipadam daripada gallery.`);
-      await loadImages();
     } catch (error) {
+      itemsRef.current = previous;
+      setItems(previous);
       toast.error(error instanceof Error ? error.message : "Gagal memadam gambar.");
     } finally {
       setDeleting(false);
@@ -134,15 +154,18 @@ export default function GalleryPage() {
 
   const handleSaveCaption = async () => {
     if (!activePreview) return;
-    await updateImageCaption(activePreview.id, captionDraft);
+    const id = activePreview.id;
+    const nextCaption = captionDraft.trim() || null;
     setItems((prev) =>
-      prev.map((img) =>
-        img.id === activePreview.id
-          ? { ...img, caption: captionDraft.trim() || null }
-          : img
-      )
+      prev.map((img) => (img.id === id ? { ...img, caption: nextCaption } : img))
     );
-    toast.success("Kapsyen dikemas kini");
+    try {
+      await updateImageCaption(id, captionDraft);
+      toast.success("Kapsyen dikemas kini");
+    } catch {
+      toast.error("Gagal mengemas kini kapsyen.");
+      await loadImages();
+    }
   };
 
   return (
@@ -231,9 +254,9 @@ export default function GalleryPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         {([
-          { value: "all", label: `Semua (${items.length})` },
-          { value: "images", label: `Images (${items.filter((item) => !item.mimeType.startsWith("video/") && !/\.mp4$/i.test(item.fileName)).length})` },
-          { value: "videos", label: `Videos (${items.filter((item) => item.mimeType.startsWith("video/") || /\.mp4$/i.test(item.fileName)).length})` },
+          { value: "all", label: `Semua (${counts.all})` },
+          { value: "images", label: `Images (${counts.images})` },
+          { value: "videos", label: `Videos (${counts.videos})` },
         ] as const).map((tab) => (
           <Button key={tab.value} type="button" size="sm" variant={mediaType === tab.value ? "default" : "outline"} onClick={() => setMediaType(tab.value)} className={cn("rounded-xl", mediaType === tab.value && "bg-sky-600 text-white hover:bg-sky-700")}>
             {tab.label}
@@ -243,7 +266,7 @@ export default function GalleryPage() {
 
       {/* Bulk Selection Bar */}
       {selectedIds.length > 0 && (
-        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-lg">
+        <div className="animate-panel-in flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-lg">
           <span className="text-sm font-medium tabular-nums">
             {selectedIds.length} gambar dipilih
           </span>
@@ -271,8 +294,20 @@ export default function GalleryPage() {
 
       {/* Grid */}
       {loading ? (
-        <div className="surface-card py-16 flex items-center justify-center text-slate-400">
-          <Loader2 className="h-5 w-5 animate-spin mr-2" /> Memuatkan gallery...
+        <div
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"
+          aria-busy="true"
+          aria-label="Memuatkan gallery"
+        >
+          {SKELETON_CARDS.map((_, index) => (
+            <div key={index} className="surface-card overflow-hidden">
+              <div className="skeleton-shimmer aspect-square w-full bg-muted" />
+              <div className="p-3 space-y-2">
+                <div className="skeleton-shimmer h-3 w-3/4 rounded bg-muted" />
+                <div className="skeleton-shimmer h-3 w-1/2 rounded bg-muted" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : filtered.length === 0 ? (
         <div className="surface-card py-16 px-6 text-center">
@@ -290,13 +325,14 @@ export default function GalleryPage() {
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           {filtered.map((img, idx) => {
-            const isSelected = selectedIds.includes(img.id);
+            const isSelected = selectedSet.has(img.id);
             const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
+            const showPoster = isVideo && Boolean(img.hasThumbnail);
             return (
               <div
                 key={img.id}
                 className={cn(
-                  "surface-card overflow-hidden group transition-all",
+                  "surface-card surface-card-interactive overflow-hidden group animate-card-in",
                   isSelected && "ring-2 ring-sky-500 border-sky-500"
                 )}
               >
@@ -304,7 +340,20 @@ export default function GalleryPage() {
                   className="relative aspect-square bg-slate-100 cursor-pointer overflow-hidden"
                   onClick={() => setPreviewIdx(idx)}
                 >
-                  {isVideo ? (
+                  {showPoster ? (
+                    <div className="relative w-full h-full bg-slate-950">
+                      <img
+                        src={img.thumbnailUrl}
+                        alt={img.fileName}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-transform duration-300 will-change-transform group-hover:scale-105"
+                      />
+                      <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <span className="rounded-full bg-black/60 p-3 text-white"><Film className="h-6 w-6" /></span>
+                      </span>
+                    </div>
+                  ) : isVideo ? (
                     <div className="relative w-full h-full bg-slate-950">
                       <video
                         src={img.previewUrl}
@@ -322,7 +371,9 @@ export default function GalleryPage() {
                     <img
                       src={img.thumbnailUrl}
                       alt={img.fileName}
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover transition-transform duration-300 will-change-transform group-hover:scale-105"
                     />
                   )}
                   <button
@@ -332,7 +383,7 @@ export default function GalleryPage() {
                       toggleSelect(img.id);
                     }}
                     className={cn(
-                      "absolute top-2.5 left-2.5 h-6 w-6 rounded-lg border flex items-center justify-center transition-all",
+                      "absolute top-2.5 left-2.5 h-6 w-6 rounded-lg border flex items-center justify-center transition-[background-color,border-color,color,transform] active:scale-90",
                       isSelected
                         ? "bg-sky-600 border-sky-600 text-white"
                         : "bg-white/90 border-slate-300 text-transparent hover:border-sky-500"
@@ -373,123 +424,26 @@ export default function GalleryPage() {
         </div>
       )}
 
-      {/* Preview Modal */}
-      <Dialog
-        open={Boolean(activePreview)}
-        onOpenChange={(open) => !open && setPreviewIdx(null)}
-      >
-        <DialogContent className="max-w-3xl max-h-[88dvh] overflow-y-auto p-0 rounded-2xl">
-          {activePreview && (
-            <div className="grid grid-cols-1 md:grid-cols-5">
-              <div className="md:col-span-3 bg-slate-950 flex items-center justify-center relative min-h-[180px] max-h-[58dvh] p-8 sm:p-4">
-                {activePreview.mimeType.startsWith("video/") || /\.mp4$/i.test(activePreview.fileName) ? (
-                  <video
-                    key={activePreview.id}
-                    src={activePreview.previewUrl}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="max-h-[50dvh] sm:max-h-[54dvh] max-w-full w-auto object-contain"
-                    aria-label={activePreview.fileName}
-                  >
-                    Pelayar anda tidak menyokong main balik video ini.
-                  </video>
-                ) : (
-                  <img
-                    src={activePreview.previewUrl}
-                    alt={activePreview.fileName}
-                    className="max-h-[50dvh] sm:max-h-[54dvh] max-w-full w-auto object-contain"
-                  />
-                )}
-                {previewIdx !== null && previewIdx > 0 && (
-                  <button
-                    onClick={() => setPreviewIdx(previewIdx - 1)}
-                    className="absolute left-3 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
-                    aria-label="Previous image"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                )}
-                {previewIdx !== null && previewIdx < filtered.length - 1 && (
-                  <button
-                    onClick={() => setPreviewIdx(previewIdx + 1)}
-                    className="absolute right-3 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
-                    aria-label="Next image"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-
-              <div className="md:col-span-2 p-5 flex flex-col justify-between gap-5 bg-white">
-                <div className="space-y-4">
-                  <DialogHeader>
-                    <DialogTitle className="text-base font-semibold truncate pr-6">
-                      {activePreview.fileName}
-                    </DialogTitle>
-                  </DialogHeader>
-
-                  <div className="grid grid-cols-2 gap-2.5 text-xs">
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                      <span className="text-slate-400 block">Saiz</span>
-                      <span className="font-semibold text-slate-800 tabular-nums">
-                        {formatFileSize(activePreview.fileSize)}
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                      <span className="text-slate-400 block">Dimensi</span>
-                      <span className="font-semibold text-slate-800 tabular-nums">
-                        {activePreview.width && activePreview.height
-                          ? `${activePreview.width}×${activePreview.height}`
-                          : "—"}
-                      </span>
-                    </div>
-                    <div className="col-span-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                      <span className="text-slate-400 block">Dimuat naik</span>
-                      <span className="font-semibold text-slate-800">
-                        {formatDate(new Date(activePreview.createdAt))}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-slate-700">
-                      Kapsyen lalai (HTML disokong)
-                    </label>
-                    <Textarea
-                      rows={4}
-                      value={captionDraft}
-                      onChange={(e) => setCaptionDraft(e.target.value)}
-                      placeholder="Tulis kapsyen gambar ini..."
-                      className="rounded-xl text-sm resize-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => requestDelete([activePreview.id])}
-                    disabled={deleting}
-                    className="text-rose-600 hover:bg-rose-50 border-rose-200 rounded-xl"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 mr-1.5" />
-                    Padam
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleSaveCaption}
-                    className="bg-sky-600 hover:bg-sky-700 text-white rounded-xl"
-                  >
-                    Simpan Kapsyen
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Preview Modal (lazy loaded) */}
+      <MediaPreviewDialog
+        item={activePreview}
+        index={previewIdx}
+        total={filtered.length}
+        captionDraft={captionDraft}
+        deleting={deleting}
+        onCaptionChange={setCaptionDraft}
+        onClose={() => setPreviewIdx(null)}
+        onPrev={() => setPreviewIdx((idx) => (idx !== null && idx > 0 ? idx - 1 : idx))}
+        onNext={() =>
+          setPreviewIdx((idx) =>
+            idx !== null && idx < filtered.length - 1 ? idx + 1 : idx
+          )
+        }
+        onSaveCaption={() => void handleSaveCaption()}
+        onDelete={() => {
+          if (activePreview) requestDelete([activePreview.id]);
+        }}
+      />
     </div>
   );
 }

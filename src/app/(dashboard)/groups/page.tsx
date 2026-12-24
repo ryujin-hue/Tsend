@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   Users,
   Plus,
@@ -65,12 +65,13 @@ export default function GroupsPage() {
     reload();
   }, []);
 
+  const deferredSearch = useDeferredValue(search);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return groups.filter(
       (g) => !q || g.title.toLowerCase().includes(q) || g.chatId.includes(q)
     );
-  }, [groups, search]);
+  }, [groups, deferredSearch]);
 
   const handleManualAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -318,7 +319,7 @@ export default function GroupsPage() {
           {filtered.map((g) => (
             <div
               key={g.id}
-              className="surface-card p-5 flex flex-col justify-between gap-4"
+              className="surface-card surface-card-interactive animate-card-in p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0">

@@ -90,7 +90,7 @@ export default function DashboardLayout({
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+          "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-[background-color,color,transform,box-shadow] duration-200 active:scale-[0.98]",
           active
             ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.18)]"
             : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -172,6 +172,8 @@ export default function DashboardLayout({
               <img
                 src="/brand/tsend-app-icon.svg"
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-7 w-7 rounded-md object-contain"
                 onError={() => setBotIconFailed(true)}
               />
@@ -220,7 +222,7 @@ export default function DashboardLayout({
               className="flex shrink-0 items-center justify-center lg:hidden"
               aria-label="Tsend — Utama"
             >
-              <img src="/brand/tsend-app-icon.svg" alt="Tsend" className="h-9 w-9 object-contain" />
+              <img src="/brand/tsend-app-icon.svg" alt="Tsend" decoding="async" className="h-9 w-9 object-contain" />
             </Link>
 
             <div className="min-w-0">
