@@ -390,7 +390,9 @@ async function createThumbnailAndMeta(file: File): Promise<{
 }
 
 async function optimizeLargeImage(file: File): Promise<File> {
-  if (file.size <= 10 * 1024 * 1024 || !file.type.startsWith("image/")) return file;
+  // Keep animated GIFs untouched; canvas conversion would flatten their animation.
+  if (file.size <= 10 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return file;
+
   const url = URL.createObjectURL(file);
   try {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -399,18 +401,39 @@ async function optimizeLargeImage(file: File): Promise<File> {
       element.onerror = () => reject(new Error(`Tidak dapat membaca imej ${file.name}.`));
       element.src = url;
     });
-    const scale = Math.min(1, 2560 / Math.max(image.naturalWidth, image.naturalHeight));
+
+    // Resize very large images while preserving aspect ratio and transparency.
+    const maxDimension = file.type === "image/png" ? 2200 : 2560;
+    const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas tidak tersedia untuk pemampatan imej.");
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Pemampatan JPEG gagal.")), "image/jpeg", 0.85);
-    });
-    const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
-    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg", lastModified: file.lastModified });
+
+    const outputType = file.type;
+    const qualities = outputType === "image/png" ? [undefined] : [0.84, 0.76, 0.68, 0.60];
+    let bestBlob: Blob | null = null;
+    for (const quality of qualities) {
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (result) => result ? resolve(result) : reject(new Error("Pemampatan imej gagal.")),
+          outputType,
+          quality
+        );
+      });
+      if (blob.type !== outputType) throw new Error("Pelayar tidak dapat mengekalkan format imej asal.");
+      if (!bestBlob || blob.size < bestBlob.size) bestBlob = blob;
+      if (blob.size <= 10 * 1024 * 1024) {
+        bestBlob = blob;
+        break;
+      }
+    }
+
+    // Never replace a source with a larger or invalid result.
+    if (!bestBlob || bestBlob.size >= file.size) return file;
+    return new File([bestBlob], file.name, { type: outputType, lastModified: file.lastModified });
   } finally {
     URL.revokeObjectURL(url);
   }
