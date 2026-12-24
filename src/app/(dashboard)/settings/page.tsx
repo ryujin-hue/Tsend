@@ -429,7 +429,10 @@ export default function SettingsPage() {
                   <p className="text-sm font-medium text-slate-900">Mod Album secara lalai</p>
                   <p className="text-xs text-slate-500">Hantar beberapa gambar dalam 1 mesej</p>
                 </div>
-                <Switch checked={sendAsAlbum} onCheckedChange={setSendAsAlbum} />
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <span className={cn("text-xs font-semibold", sendAsAlbum ? "text-sky-700" : "text-slate-500")}>{sendAsAlbum ? "Aktif" : "Tidak aktif"}</span>
+                  <Switch checked={sendAsAlbum} onCheckedChange={setSendAsAlbum} aria-label="Mod Album secara lalai" />
+                </div>
               </div>
 
               <div className="space-y-2">
