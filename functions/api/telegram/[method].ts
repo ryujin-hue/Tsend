@@ -1,3 +1,13 @@
+import {
+  API_SECURITY_HEADERS,
+  MAX_IMAGE_BYTES,
+  MAX_MULTIPART_BYTES,
+  MAX_VIDEO_BYTES,
+  createSafeFileName,
+  createSlidingWindowLimiter,
+  detectMediaFromBytes,
+} from "../../../shared/media-security.mjs";
+
 const ALLOWED_METHODS = new Set([
   "getMe",
   "getUpdates",
@@ -10,9 +20,14 @@ const ALLOWED_METHODS = new Set([
 ]);
 
 const READ_METHODS = new Set(["getMe", "getUpdates"]);
+const MEDIA_METHODS = new Set(["sendPhoto", "sendVideo", "sendDocument", "sendMediaGroup"]);
 const MAX_JSON_BYTES = 1024 * 1024;
 // Allow multipart boundaries and metadata around a maximum-size 50 MiB media file.
-const MAX_MULTIPART_BYTES = 52 * 1024 * 1024;
+const MAX_MULTIPART_BYTES_LIMIT = MAX_MULTIPART_BYTES;
+
+// Best-effort per-isolate limits. Use Cloudflare WAF / KV for global limits.
+const generalLimiter = createSlidingWindowLimiter({ limit: 300, windowMs: 60_000 });
+const mediaLimiter = createSlidingWindowLimiter({ limit: 60, windowMs: 60_000 });
 
 interface PagesContext {
   request: Request;
@@ -29,7 +44,8 @@ function responseHeaders(request: Request): Headers {
     "Cache-Control": "no-store",
     "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, x-telegram-bot-token",
+    "Access-Control-Allow-Headers": "Content-Type, x-telegram-bot-token, x-workspace-id",
+    ...API_SECURITY_HEADERS,
   });
 
   // The browser app and this Pages Function are same-origin. Do not expose
@@ -41,12 +57,20 @@ function responseHeaders(request: Request): Headers {
 function jsonResponse(
   request: Request,
   body: Record<string, unknown>,
-  status: number
+  status: number,
+  extra?: Record<string, string>
 ): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: responseHeaders(request),
-  });
+  const headers = responseHeaders(request);
+  if (extra) {
+    for (const [key, value] of Object.entries(extra)) headers.set(key, value);
+  }
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+function clientKey(request: Request): string {
+  const workspace = request.headers.get("x-workspace-id")?.trim().slice(0, 80) || "";
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  return `${ip}:${workspace}`;
 }
 
 export async function onRequestOptions(context: PagesContext): Promise<Response> {
@@ -55,6 +79,79 @@ export async function onRequestOptions(context: PagesContext): Promise<Response>
     return jsonResponse(context.request, { ok: false, description: "Origin not allowed" }, 403);
   }
   return new Response(null, { status: 204, headers: responseHeaders(context.request) });
+}
+
+/**
+ * Validate multipart media parts before forwarding them to Telegram.
+ * Rejects disguised files (magic bytes), oversized files, and renames every
+ * uploaded file to an unguessable UUID name.
+ */
+async function validateMediaForm(
+  request: Request,
+  method: string
+): Promise<{ ok: true; form: FormData; bodySize: number } | { ok: false; status: number; description: string }> {
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return { ok: false, status: 400, description: "Borang muat naik tidak sah" };
+  }
+
+  const out = new FormData();
+  let bodySize = 0;
+
+  for (const [key, value] of form.entries()) {
+    if (typeof value === "string") {
+      out.append(key, value);
+      continue;
+    }
+
+    const blob = value as Blob;
+    const head = new Uint8Array(await blob.slice(0, 128).arrayBuffer());
+    const detected = detectMediaFromBytes(head);
+    if (!detected) {
+      return {
+        ok: false,
+        status: 415,
+        description: "Kandungan fail tidak sah. Hanya gambar atau video yang disokong dibenarkan.",
+      };
+    }
+
+    const isPhotoMethod = method === "sendPhoto";
+    const isVideoMethod = method === "sendVideo";
+    const isAlbum = method === "sendMediaGroup";
+
+    if (isPhotoMethod && detected.mimeType !== "image/jpeg" && detected.mimeType !== "image/png") {
+      return { ok: false, status: 415, description: "sendPhoto hanya menerima gambar JPEG atau PNG yang sah." };
+    }
+    if (isVideoMethod && detected.mimeType !== "video/mp4") {
+      return { ok: false, status: 415, description: "sendVideo hanya menerima video MP4 yang sah." };
+    }
+    if (isAlbum && !["image/jpeg", "image/png", "video/mp4"].includes(detected.mimeType)) {
+      return { ok: false, status: 415, description: "Album hanya menerima gambar JPEG/PNG atau video MP4." };
+    }
+
+    const limit =
+      isPhotoMethod || detected.fileType === "image"
+        ? Math.min(MAX_IMAGE_BYTES, MAX_VIDEO_BYTES)
+        : MAX_VIDEO_BYTES;
+    const effectiveLimit = isPhotoMethod || isAlbum || method === "sendDocument"
+      ? detected.fileType === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES
+      : limit;
+    if (blob.size > effectiveLimit) {
+      return { ok: false, status: 413, description: "Saiz fail melebihi had yang dibenarkan." };
+    }
+
+    bodySize += blob.size;
+    if (bodySize > MAX_VIDEO_BYTES) {
+      return { ok: false, status: 413, description: "Jumlah saiz fail melebihi had yang dibenarkan." };
+    }
+
+    const safeName = createSafeFileName(detected.extension);
+    out.append(key, blob, safeName);
+  }
+
+  return { ok: true, form: out, bodySize };
 }
 
 export async function onRequest(context: PagesContext): Promise<Response> {
@@ -76,6 +173,28 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     return jsonResponse(request, { ok: false, description: "HTTP method not allowed" }, 405);
   }
 
+  const key = clientKey(request);
+  const general = generalLimiter.check(key);
+  if (!general.allowed) {
+    return jsonResponse(
+      request,
+      { ok: false, description: "Terlalu banyak permintaan. Cuba semula sebentar lagi." },
+      429,
+      { "Retry-After": String(general.retryAfterSeconds) }
+    );
+  }
+  if (MEDIA_METHODS.has(method)) {
+    const mediaLimit = mediaLimiter.check(key);
+    if (!mediaLimit.allowed) {
+      return jsonResponse(
+        request,
+        { ok: false, description: "Had muat naik dicapai. Cuba semula sebentar lagi." },
+        429,
+        { "Retry-After": String(mediaLimit.retryAfterSeconds) }
+      );
+    }
+  }
+
   const botToken = request.headers.get("x-telegram-bot-token")?.trim();
   if (!botToken || !/^\d{5,15}:[A-Za-z0-9_-]{20,}$/.test(botToken)) {
     return jsonResponse(
@@ -92,26 +211,39 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     if (requestMethod === "POST") {
       const contentType = request.headers.get("content-type") ?? "";
-      const isMultipart = contentType.toLowerCase().includes("multipart/form-data");
-      const isJson = contentType.toLowerCase().includes("application/json");
+      const lowerType = contentType.toLowerCase();
+      const isMultipart = lowerType.includes("multipart/form-data");
+      const isJson = lowerType.includes("application/json");
 
       if (!isMultipart && !isJson) {
         return jsonResponse(request, { ok: false, description: "Content-Type tidak disokong" }, 415);
       }
 
-      const maxBytes = isMultipart ? MAX_MULTIPART_BYTES : MAX_JSON_BYTES;
-      const declaredLength = Number(request.headers.get("content-length") || 0);
-      if (declaredLength > maxBytes) {
-        return jsonResponse(request, { ok: false, description: "Saiz permintaan terlalu besar" }, 413);
-      }
+      if (isMultipart && MEDIA_METHODS.has(method)) {
+        const declaredLength = Number(request.headers.get("content-length") || 0);
+        if (declaredLength > MAX_MULTIPART_BYTES_LIMIT) {
+          return jsonResponse(request, { ok: false, description: "Saiz permintaan terlalu besar" }, 413);
+        }
+        const checked = await validateMediaForm(request, method);
+        if (!checked.ok) {
+          return jsonResponse(request, { ok: false, description: checked.description }, checked.status);
+        }
+        init.body = checked.form;
+      } else {
+        const maxBytes = isMultipart ? MAX_MULTIPART_BYTES_LIMIT : MAX_JSON_BYTES;
+        const declaredLength = Number(request.headers.get("content-length") || 0);
+        if (declaredLength > maxBytes) {
+          return jsonResponse(request, { ok: false, description: "Saiz permintaan terlalu besar" }, 413);
+        }
 
-      const body = await request.arrayBuffer();
-      if (body.byteLength > maxBytes) {
-        return jsonResponse(request, { ok: false, description: "Saiz permintaan terlalu besar" }, 413);
-      }
+        const body = await request.arrayBuffer();
+        if (body.byteLength > maxBytes) {
+          return jsonResponse(request, { ok: false, description: "Saiz permintaan terlalu besar" }, 413);
+        }
 
-      init.body = body;
-      init.headers = { "Content-Type": contentType };
+        init.body = body;
+        init.headers = { "Content-Type": contentType };
+      }
     }
 
     const upstream = await fetch(telegramUrl, init);

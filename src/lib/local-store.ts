@@ -1,3 +1,29 @@
+import { MEDIA_CONCURRENCY, MEDIA_RETENTION_DAYS } from "./config";
+import { addDaysIso, prepareMediaFile } from "./media-client";
+import { runConcurrent } from "./media-queue";
+
+export type MediaFileType = "image" | "video";
+export type MediaStatus = "queued" | "uploading" | "success" | "failed";
+
+/** Full media metadata snapshot stored on every send batch. */
+export interface MediaAsset {
+  id: string;
+  batchId: string;
+  safeFileName: string;
+  originalName: string;
+  fileType: MediaFileType;
+  mimeType: string;
+  fileSize: number;
+  dimensions: { width: number; height: number } | null;
+  duration: number | null;
+  secureUrl: string | null;
+  thumbnailUrl: string | null;
+  status: MediaStatus;
+  progress: number;
+  createdAt: string;
+  expiresAt: string;
+}
+
 export interface StoredGroup {
   id: string;
   chatId: string;
@@ -12,39 +38,56 @@ export interface StoredGroup {
 
 export interface StoredImageRecord {
   id: string;
+  batchId: string;
+  safeFileName: string;
+  originalName: string;
+  /** Display name kept for existing UI components. Same as originalName. */
   fileName: string;
   folderPath?: string | null;
+  fileType: MediaFileType;
   mimeType: string;
   fileSize: number;
   width: number | null;
   height: number | null;
+  duration: number | null;
   caption: string | null;
   status: "pending" | "sent" | "failed";
   blob: Blob;
   thumbnailBlob: Blob;
   createdAt: string;
   updatedAt: string;
+  expiresAt: string;
 }
 
 export interface ImageItem {
   id: string;
+  batchId: string;
+  safeFileName: string;
+  originalName: string;
   fileName: string;
   folderPath?: string | null;
+  fileType: MediaFileType;
   mimeType: string;
   fileSize: number;
   width: number | null;
   height: number | null;
+  duration: number | null;
   caption: string | null;
   status: "pending" | "sent" | "failed";
   createdAt: string;
   updatedAt: string;
+  expiresAt: string;
   previewUrl: string;
   thumbnailUrl: string;
+  /** True when a real image thumbnail exists (videos may have a poster frame). */
+  hasThumbnail?: boolean;
 }
 
 export interface SendRecordItem {
   id: string;
   jobId: string;
+  batchId: string;
+  progress: number;
   groupId: string;
   groupTitle: string;
   groupChatId: string;
@@ -71,6 +114,9 @@ export interface WatermarkSettings {
 
 export interface SendJobItem {
   id: string;
+  batchId: string;
+  /** Full list of media objects in this batch transfer session. */
+  media: MediaAsset[];
   watermark?: WatermarkSettings;
   status: "pending" | "processing" | "completed" | "failed" | "cancelled";
   totalSends: number;
@@ -209,16 +255,53 @@ export function deleteGroup(id: string): void {
 // --- Send Jobs / History ---
 export function getJobs(): SendJobItem[] {
   const jobs = readJson<SendJobItem[]>(JOBS_KEY, []);
-  return jobs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Migrate jobs created before the batch media schema existed.
+  return jobs
+    .map((job) => ({
+      ...job,
+      batchId: job.batchId || job.id,
+      media: Array.isArray(job.media) ? job.media : [],
+    }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Blob URLs only live in the current tab. Do not persist dead URLs. */
+function toStoredJob(job: SendJobItem): SendJobItem {
+  return {
+    ...job,
+    media: (job.media || []).map((media) => ({
+      ...media,
+      secureUrl: media.secureUrl && !media.secureUrl.startsWith("blob:") ? media.secureUrl : null,
+      thumbnailUrl: media.thumbnailUrl && !media.thumbnailUrl.startsWith("blob:") ? media.thumbnailUrl : null,
+    })),
+  };
 }
 
 export function saveJobs(jobs: SendJobItem[]): void {
   // Keep latest 150 jobs to keep localStorage fast and bounded
-  writeJson(JOBS_KEY, jobs.slice(0, 150));
+  writeJson(JOBS_KEY, jobs.slice(0, 150).map(toStoredJob));
+}
+
+export interface JobImageInput {
+  id: string;
+  fileName: string;
+  batchId?: string;
+  safeFileName?: string;
+  originalName?: string;
+  fileType?: MediaFileType;
+  mimeType?: string;
+  fileSize?: number;
+  width?: number | null;
+  height?: number | null;
+  duration?: number | null;
+  createdAt?: string;
+  expiresAt?: string;
+  previewUrl?: string | null;
+  thumbnailUrl?: string | null;
 }
 
 export function createJob(input: {
-  images: Array<{ id: string; fileName: string }>;
+  images: JobImageInput[];
   groups: StoredGroup[];
   sendAsAlbum: boolean;
   albumSize: number;
@@ -229,12 +312,37 @@ export function createJob(input: {
 }): SendJobItem {
   const now = new Date().toISOString();
   const jobId = uid("job");
+  const batchId = uid("batch");
   const records: SendRecordItem[] = [];
+  const mediaById = new Map<string, MediaAsset>();
   for (const img of input.images) {
+    const id = uid("media");
+    const mimeType = img.mimeType || "application/octet-stream";
+    const fileType: MediaFileType = img.fileType || (mimeType.startsWith("video/") ? "video" : "image");
+    const createdAt = img.createdAt || now;
+    mediaById.set(img.id, {
+      id: img.id,
+      batchId,
+      safeFileName: img.safeFileName || id,
+      originalName: img.originalName || img.fileName,
+      fileType,
+      mimeType,
+      fileSize: img.fileSize ?? 0,
+      dimensions: img.width && img.height ? { width: img.width, height: img.height } : null,
+      duration: img.duration ?? null,
+      secureUrl: img.previewUrl ?? null,
+      thumbnailUrl: img.thumbnailUrl ?? null,
+      status: "queued",
+      progress: 0,
+      createdAt,
+      expiresAt: img.expiresAt || addDaysIso(createdAt, MEDIA_RETENTION_DAYS),
+    });
     for (const grp of input.groups) {
       records.push({
         id: uid("rec"),
         jobId,
+        batchId,
+        progress: 0,
         groupId: grp.id,
         groupTitle: grp.title,
         groupChatId: grp.chatId,
@@ -255,6 +363,8 @@ export function createJob(input: {
 
   const job: SendJobItem = {
     id: jobId,
+    batchId,
+    media: Array.from(mediaById.values()),
     watermark: input.watermark,
     status: "pending",
     totalSends: records.length,
@@ -335,152 +445,81 @@ function openMediaDb(): Promise<IDBDatabase> {
   });
 }
 
-async function createThumbnailAndMeta(file: File): Promise<{
-  thumbnailBlob: Blob;
-  width: number | null;
-  height: number | null;
-}> {
-  // Videos use their original preview URL in the gallery. Do not decode them
-  // as images or store a second full-size copy as a fake thumbnail.
-  if (file.type.startsWith("video/")) {
-    return { thumbnailBlob: new Blob([], { type: "image/jpeg" }), width: null, height: null };
-  }
-
-  if (typeof document === "undefined") {
-    return { thumbnailBlob: file, width: null, height: null };
-  }
-
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const width = img.naturalWidth || null;
-      const height = img.naturalHeight || null;
-      const maxDim = 360;
-      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        URL.revokeObjectURL(url);
-        resolve({ thumbnailBlob: file, width, height });
-        return;
-      }
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob(
-        (blob) => {
-          URL.revokeObjectURL(url);
-          resolve({
-            thumbnailBlob: blob ?? file,
-            width,
-            height,
-          });
-        },
-        "image/jpeg",
-        0.82
-      );
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve({ thumbnailBlob: file, width: null, height: null });
-    };
-    img.src = url;
-  });
-}
-
-async function optimizeLargeImage(file: File): Promise<File> {
-  // Keep animated GIFs untouched; canvas conversion would flatten their animation.
-  if (file.size <= 10 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return file;
-
-  const url = URL.createObjectURL(file);
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const element = new Image();
-      element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error(`Tidak dapat membaca imej ${file.name}.`));
-      element.src = url;
-    });
-
-    // Resize very large images while preserving aspect ratio and transparency.
-    const maxDimension = file.type === "image/png" ? 2200 : 2560;
-    const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Canvas tidak tersedia untuk pemampatan imej.");
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-    const outputType = file.type;
-    const qualities = outputType === "image/png" ? [undefined] : [0.84, 0.76, 0.68, 0.60];
-    let bestBlob: Blob | null = null;
-    for (const quality of qualities) {
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (result) => result ? resolve(result) : reject(new Error("Pemampatan imej gagal.")),
-          outputType,
-          quality
-        );
-      });
-      if (blob.type !== outputType) throw new Error("Pelayar tidak dapat mengekalkan format imej asal.");
-      if (!bestBlob || blob.size < bestBlob.size) bestBlob = blob;
-      if (blob.size <= 10 * 1024 * 1024) {
-        bestBlob = blob;
-        break;
-      }
-    }
-
-    // Never replace a source with a larger or invalid result.
-    if (!bestBlob || bestBlob.size >= file.size) return file;
-    return new File([bestBlob], file.name, { type: outputType, lastModified: file.lastModified });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+export interface MediaQueueUpdate {
+  status: "queued" | "uploading" | "success" | "failed";
+  progress: number;
+  error?: string;
 }
 
 export async function addImageFiles(
   files: File[],
-  onProgress?: (index: number, total: number) => void,
-  optimizeLarge = false
+  onProgress?: (done: number, total: number) => void,
+  optimizeLarge = false,
+  onItemUpdate?: (index: number, update: MediaQueueUpdate) => void
 ): Promise<StoredImageRecord[]> {
+  if (!files.length) return [];
   const db = await openMediaDb();
-  const saved: StoredImageRecord[] = [];
+  const batchId = uid("batch");
+  const savedByIndex: Array<StoredImageRecord | null> = new Array(files.length).fill(null);
+  let finished = 0;
 
-  for (let i = 0; i < files.length; i++) {
-    const originalFile = files[i];
-    const file = optimizeLarge ? await optimizeLargeImage(originalFile) : originalFile;
-    const { thumbnailBlob, width, height } = await createThumbnailAndMeta(file);
-    const now = new Date().toISOString();
-    const record: StoredImageRecord = {
-      id: uid("img"),
-      fileName: file.name,
-      folderPath: (originalFile as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/").slice(0, -1).join("/") || null,
-      mimeType: file.type || "image/jpeg",
-      fileSize: file.size,
-      width,
-      height,
-      caption: null,
-      status: "pending",
-      blob: file,
-      thumbnailBlob,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    await new Promise<void>((resolve, reject) => {
+  const putRecord = (record: StoredImageRecord) =>
+    new Promise<void>((resolve, reject) => {
       const tx = db.transaction(IMAGES_STORE, "readwrite");
       tx.objectStore(IMAGES_STORE).put(record);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
 
-    saved.push(record);
-    onProgress?.(i + 1, files.length);
-  }
+  await runConcurrent(
+    files,
+    async (originalFile, index) => {
+      onItemUpdate?.(index, { status: "uploading", progress: 5 });
+      try {
+        const prepared = await prepareMediaFile(originalFile, {
+          optimizeLarge,
+          onStage: (progress) => onItemUpdate?.(index, { status: "uploading", progress }),
+        });
+        const now = new Date().toISOString();
+        const record: StoredImageRecord = {
+          id: uid("img"),
+          batchId,
+          safeFileName: prepared.safeFileName,
+          originalName: prepared.originalName,
+          fileName: prepared.originalName,
+          folderPath:
+            (originalFile as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/").slice(0, -1).join("/") || null,
+          fileType: prepared.fileType,
+          mimeType: prepared.mimeType,
+          fileSize: prepared.fileSize,
+          width: prepared.width,
+          height: prepared.height,
+          duration: prepared.duration,
+          caption: null,
+          status: "pending",
+          blob: prepared.blob,
+          thumbnailBlob: prepared.thumbnailBlob,
+          createdAt: now,
+          updatedAt: now,
+          expiresAt: addDaysIso(now, MEDIA_RETENTION_DAYS),
+        };
+        await putRecord(record);
+        savedByIndex[index] = record;
+        finished += 1;
+        onProgress?.(finished, files.length);
+        onItemUpdate?.(index, { status: "success", progress: 100 });
+      } catch (error) {
+        finished += 1;
+        onProgress?.(finished, files.length);
+        const message = error instanceof Error ? error.message : "Gagal menyimpan fail.";
+        onItemUpdate?.(index, { status: "failed", progress: 100, error: message });
+      }
+    },
+    MEDIA_CONCURRENCY
+  );
 
   db.close();
-  return saved;
+  return savedByIndex.filter((record): record is StoredImageRecord => Boolean(record));
 }
 
 export async function getAllImageRecords(): Promise<StoredImageRecord[]> {
@@ -510,20 +549,31 @@ export async function getImageRecordById(id: string): Promise<StoredImageRecord 
 }
 
 export function toImageItem(record: StoredImageRecord): ImageItem {
+  const mimeType = record.mimeType || "image/jpeg";
+  const fileType: MediaFileType = record.fileType || (mimeType.startsWith("video/") ? "video" : "image");
   return {
     id: record.id,
+    batchId: record.batchId || record.id,
+    safeFileName: record.safeFileName || record.fileName,
+    originalName: record.originalName || record.fileName,
     fileName: record.fileName,
     folderPath: record.folderPath ?? null,
-    mimeType: record.mimeType,
+    fileType,
+    mimeType,
     fileSize: record.fileSize,
     width: record.width,
     height: record.height,
+    duration: record.duration ?? null,
     caption: record.caption,
     status: record.status,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+    expiresAt: record.expiresAt || addDaysIso(record.createdAt, MEDIA_RETENTION_DAYS),
     previewUrl: URL.createObjectURL(record.blob),
-    thumbnailUrl: URL.createObjectURL(record.thumbnailBlob || record.blob),
+    thumbnailUrl: URL.createObjectURL(
+      record.thumbnailBlob && record.thumbnailBlob.size > 0 ? record.thumbnailBlob : record.blob
+    ),
+    hasThumbnail: Boolean(record.thumbnailBlob && record.thumbnailBlob.size > 0),
   };
 }
 

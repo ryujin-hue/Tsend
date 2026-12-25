@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   History,
   Search,
@@ -45,14 +45,32 @@ export default function HistoryPage() {
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
-  const load = () => setJobs(getJobs());
+  const signatureRef = useRef("");
+  const load = () => {
+    const next = getJobs();
+    // Skip re-render when the poll returns identical data.
+    const signature = next
+      .map((j) => `${j.id}:${j.updatedAt}:${j.status}:${j.completedSends}:${j.failedSends}`)
+      .join("|");
+    if (signature === signatureRef.current) return;
+    signatureRef.current = signature;
+    setJobs(next);
+  };
 
   useEffect(() => {
     load();
-    const refresh = window.setInterval(load, 1000);
+    const refresh = window.setInterval(() => {
+      if (!document.hidden) load();
+    }, 1200);
     const onStorage = (event: StorageEvent) => { if (event.key?.startsWith("tsend_jobs")) load(); };
+    const onVisible = () => { if (!document.hidden) load(); };
     window.addEventListener("storage", onStorage);
-    return () => { window.clearInterval(refresh); window.removeEventListener("storage", onStorage); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(refresh);
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const handleCancel = (job: SendJobItem) => {
