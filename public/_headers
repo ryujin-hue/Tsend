@@ -10,3 +10,9 @@
   Referrer-Policy: no-referrer
   X-Frame-Options: DENY
   Cache-Control: no-store
+
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/brand/*
+  Cache-Control: public, max-age=0, must-revalidate
