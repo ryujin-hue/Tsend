@@ -3,54 +3,55 @@
 @tailwind utilities;
 
 /* ------------------------------------------------------------------
-   Tsend Design System — single source of truth for color + layout.
-   Light and dark themes share the same HSL token names.
+   Tsend Studio Design System
+   Utility-first media workspace tokens for light and dark modes.
+   Sharp 1px hairlines, layered neutral surfaces, Telegram cyan accent.
    ------------------------------------------------------------------ */
 @layer base {
   :root {
-    --background: 216 33% 97%;
-    --foreground: 222 47% 11%;
+    --background: 210 24% 96%;
+    --foreground: 222 36% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 222 36% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 200 98% 39%;
+    --popover-foreground: 222 36% 11%;
+    --primary: 199 95% 38%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 214 32% 94%;
-    --secondary-foreground: 222 47% 14%;
-    --muted: 214 32% 95%;
-    --muted-foreground: 215 20% 40%;
-    --accent: 204 100% 96%;
-    --accent-foreground: 200 98% 32%;
-    --destructive: 347 77% 48%;
+    --secondary: 212 22% 92%;
+    --secondary-foreground: 222 32% 16%;
+    --muted: 212 22% 93%;
+    --muted-foreground: 215 16% 42%;
+    --accent: 199 88% 95%;
+    --accent-foreground: 199 95% 30%;
+    --destructive: 348 78% 48%;
     --destructive-foreground: 0 0% 100%;
-    --border: 214 28% 90%;
-    --input: 214 28% 87%;
-    --ring: 200 98% 39%;
-    --radius: 0.9rem;
+    --border: 214 20% 87%;
+    --input: 214 20% 84%;
+    --ring: 199 95% 38%;
+    --radius: 0.625rem;
     color-scheme: light;
   }
 
   .dark {
-    --background: 224 32% 7%;
-    --foreground: 210 30% 96%;
-    --card: 223 27% 10%;
-    --card-foreground: 210 30% 96%;
-    --popover: 223 27% 11%;
-    --popover-foreground: 210 30% 96%;
-    --primary: 199 92% 56%;
-    --primary-foreground: 224 45% 8%;
-    --secondary: 223 22% 16%;
-    --secondary-foreground: 210 30% 95%;
-    --muted: 223 22% 15%;
-    --muted-foreground: 216 18% 68%;
-    --accent: 222 26% 17%;
-    --accent-foreground: 199 92% 74%;
-    --destructive: 350 82% 62%;
+    --background: 220 26% 7%;
+    --foreground: 210 24% 94%;
+    --card: 220 22% 10.5%;
+    --card-foreground: 210 24% 94%;
+    --popover: 220 22% 11.5%;
+    --popover-foreground: 210 24% 94%;
+    --primary: 196 94% 52%;
+    --primary-foreground: 220 35% 7%;
+    --secondary: 220 18% 16%;
+    --secondary-foreground: 210 22% 92%;
+    --muted: 220 18% 14.5%;
+    --muted-foreground: 215 14% 62%;
+    --accent: 199 48% 14%;
+    --accent-foreground: 196 92% 72%;
+    --destructive: 349 82% 60%;
     --destructive-foreground: 0 0% 100%;
-    --border: 222 20% 20%;
-    --input: 222 20% 25%;
-    --ring: 199 92% 56%;
+    --border: 220 16% 18.5%;
+    --input: 220 16% 23%;
+    --ring: 196 94% 52%;
     color-scheme: dark;
   }
 
@@ -60,40 +61,57 @@
 
   html {
     scroll-behavior: smooth;
+    overflow-x: hidden;
   }
 
   body {
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
+    overflow-x: hidden;
     @apply antialiased;
   }
 
   ::selection {
-    background: hsl(var(--primary) / 0.22);
+    background: hsl(var(--primary) / 0.2);
   }
 }
 
 @layer components {
   .surface-card {
-    @apply rounded-2xl border border-border/80 bg-card text-card-foreground;
-    box-shadow: 0 1px 2px hsl(222 47% 11% / 0.04), 0 8px 24px hsl(222 47% 11% / 0.04);
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+    @apply rounded-xl border border-border bg-card text-card-foreground;
+    box-shadow: 0 1px 0 hsl(222 36% 11% / 0.03);
+    transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .surface-card:hover {
-    box-shadow: 0 2px 6px hsl(222 47% 11% / 0.05), 0 12px 32px hsl(222 47% 11% / 0.06);
+  .dark .surface-card {
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.025);
   }
+
+  .surface-card-inset {
+    @apply rounded-lg border border-border/80 bg-muted/45 text-foreground;
+  }
+
   .surface-card-interactive {
     will-change: transform;
   }
   .surface-card-interactive:hover {
-    transform: translate3d(0, -2px, 0);
+    border-color: hsl(var(--primary) / 0.38);
+    transform: translate3d(0, -1px, 0);
   }
   .surface-card-interactive:active {
-    transform: translate3d(0, 0, 0) scale(0.985);
-    transition-duration: 0.12s;
+    transform: translate3d(0, 0, 0) scale(0.99);
+    transition-duration: 0.1s;
   }
-  .dark .surface-card {
-    box-shadow: 0 1px 2px hsl(0 0% 0% / 0.3), 0 10px 28px hsl(0 0% 0% / 0.25);
+
+  .studio-eyebrow {
+    @apply inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground;
+  }
+
+  .studio-kpi-value {
+    @apply font-mono text-2xl font-semibold tracking-tight text-foreground tabular-nums sm:text-[26px];
+  }
+
+  .touch-target {
+    @apply min-h-[44px] min-w-[44px];
   }
 
   button,
@@ -116,43 +134,41 @@
     background: transparent;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground) / 0.35);
+    background: hsl(var(--muted-foreground) / 0.28);
     border-radius: 9999px;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.55);
+    background: hsl(var(--muted-foreground) / 0.48);
   }
 }
 
-/* Animations ------------------------------------------------------- */
+/* Animations (GPU-composited transform + opacity only) -------------- */
 @keyframes panel-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate3d(0, 5px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 .animate-panel-in {
-  animation: panel-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* GPU-only entrance for cards and list items (transform + opacity). */
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.98);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 .animate-card-in {
-  animation: card-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: card-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes shimmer {
@@ -170,7 +186,7 @@
   inset: 0;
   transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.06), transparent);
-  animation: shimmer 1.4s infinite;
+  animation: shimmer 1.3s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -186,33 +202,32 @@
 
 /* App shell -------------------------------------------------------- */
 .tsend-app {
-  background:
-    radial-gradient(ellipse 60% 45% at 85% -5%, hsl(var(--primary) / 0.09), transparent 60%),
-    hsl(var(--background));
+  background-color: hsl(var(--background));
   color: hsl(var(--foreground));
 }
 .tsend-topbar {
-  background: hsl(var(--background) / 0.82);
-  border-bottom: 1px solid hsl(var(--border) / 0.7);
-  backdrop-filter: blur(16px);
+  background: hsl(var(--background) / 0.88);
+  border-bottom: 1px solid hsl(var(--border));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .tsend-sidebar {
   background: hsl(var(--card));
   border-right: 1px solid hsl(var(--border));
 }
 .tsend-main {
-  min-height: calc(100vh - 72px);
+  min-height: calc(100vh - 60px);
 }
 .tsend-skip-link {
   position: fixed;
   top: -100px;
   left: 1rem;
   z-index: 100;
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
-  padding: 0.6rem 1rem;
-  font-size: 0.85rem;
+  padding: 0.625rem 1rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   transition: top 0.15s ease;
 }
@@ -220,26 +235,22 @@
   top: 0.75rem;
 }
 
-/* Page typography + form polish ----------------------------------- */
+/* Page typography + form discipline -------------------------------- */
 @layer components {
   .tsend-main > div {
     min-width: 0;
   }
   .tsend-main h1 {
     color: hsl(var(--foreground));
-    font-size: clamp(1.45rem, 2.4vw, 1.85rem);
+    font-size: clamp(1.375rem, 2.2vw, 1.7rem);
     line-height: 1.2;
-    font-weight: 750;
-    letter-spacing: -0.035em;
+    font-weight: 700;
+    letter-spacing: -0.025em;
   }
   .tsend-main h2 {
     color: hsl(var(--foreground));
     font-weight: 650;
-    letter-spacing: -0.01em;
-  }
-  .tsend-main h3 {
-    color: hsl(var(--foreground) / 0.85);
-    font-weight: 650;
+    letter-spacing: -0.015em;
   }
   .tsend-main p {
     text-wrap: pretty;
@@ -251,66 +262,40 @@
     color: hsl(var(--foreground));
   }
   .tsend-main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-  .tsend-main textarea,
-  .tsend-main select {
-    min-height: 2.65rem;
-    border-radius: 0.8rem;
-    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+  .tsend-main textarea {
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
   }
   .tsend-main input:focus-visible,
   .tsend-main textarea:focus-visible {
-    box-shadow: 0 0 0 3px hsl(var(--ring) / 0.18);
+    box-shadow: 0 0 0 3px hsl(var(--ring) / 0.16);
   }
   .tsend-main input::placeholder,
   .tsend-main textarea::placeholder {
-    color: hsl(var(--muted-foreground) / 0.8);
-  }
-  .tsend-main button:not([role="switch"]):not([data-radix-collection-item]) {
-    font-weight: 600;
+    color: hsl(var(--muted-foreground) / 0.75);
   }
   .tsend-main button:disabled {
     cursor: not-allowed;
   }
   .tsend-main button:not(:disabled):not([role="switch"]):active {
-    transform: translateY(1px) scale(0.97);
-  }
-  .tsend-main a:active {
-    transition-duration: 0.08s;
-  }
-  .tsend-main .surface-card-interactive {
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+    transform: scale(0.98);
   }
   .tsend-main table {
     border-collapse: separate;
     border-spacing: 0;
   }
   .tsend-main table thead {
-    background: hsl(var(--muted) / 0.7);
+    background: hsl(var(--muted) / 0.55);
   }
   .tsend-main table th {
     color: hsl(var(--muted-foreground));
     font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.045em;
+    font-weight: 600;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
     white-space: nowrap;
   }
   .tsend-main table td {
-    color: hsl(var(--foreground) / 0.82);
-  }
-  .tsend-main table tbody tr {
-    transition: background-color 0.15s ease;
-  }
-  .tsend-main .border-dashed {
-    border-color: hsl(var(--input));
-    border-radius: 1.1rem;
-    transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
-  }
-  .tsend-main .border-dashed:hover {
-    border-color: hsl(var(--primary) / 0.7);
-  }
-  .tsend-main .border-dashed:active {
-    transform: scale(0.995);
+    color: hsl(var(--foreground) / 0.88);
   }
   .tsend-main img,
   .tsend-main video {
@@ -319,20 +304,17 @@
   .tsend-main video {
     background: hsl(var(--muted));
   }
-  .tsend-main [role="dialog"] {
-    max-width: min(94vw, 48rem);
-  }
   .tsend-main button:not([role="switch"]) {
     touch-action: manipulation;
   }
 }
 
-/* Switch controls keep their own size, independent from button targets. */
+/* Switch controls keep crisp, fixed pill dimensions ---------------- */
 .tsend-main button[role="switch"] {
-  width: 46px !important;
-  min-width: 46px !important;
-  height: 26px !important;
-  min-height: 26px !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 24px !important;
+  min-height: 24px !important;
   padding: 0 !important;
   border-radius: 9999px !important;
   transform: none !important;
@@ -341,237 +323,27 @@
   pointer-events: none;
 }
 
-/* Mobile ergonomics ------------------------------------------------- */
+/* Mobile ergonomics & safe-area polish ----------------------------- */
 @media (max-width: 640px) {
   .tsend-main {
     padding-top: 1rem;
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
-  .tsend-main h1 {
-    font-size: 1.45rem;
-  }
-  .tsend-main .surface-card {
-    border-radius: 14px;
-  }
-  .tsend-main .border-dashed {
-    padding: 1.5rem 1rem;
-  }
   .tsend-main [role="dialog"] {
     width: calc(100vw - 1.25rem);
     max-height: calc(100dvh - 1.5rem);
     overflow-y: auto;
-    border-radius: 16px;
   }
   .tsend-main .overflow-x-auto {
     -webkit-overflow-scrolling: touch;
   }
 }
 
-/* ------------------------------------------------------------------
-   Dark-mode bridge for legacy utility classes used inside pages.
-   Scoped to .dark so light mode stays untouched.
-   ------------------------------------------------------------------ */
-.dark .tsend-app .bg-white,
-.dark .tsend-app .bg-white\/95,
-.dark .tsend-app .bg-white\/90,
-.dark .tsend-app .bg-white\/85,
-.dark .tsend-app .bg-white\/80,
-.dark .tsend-app .bg-white\/70 {
+/* Minimal fallback dark-mode bridge for any semantic-less utilities */
+.dark .tsend-app .bg-white {
   background-color: hsl(var(--card));
 }
-.dark .tsend-app .bg-white\/50 {
-  background-color: hsl(var(--card) / 0.5);
-}
-.dark .tsend-app .bg-slate-50,
-.dark .tsend-app .bg-slate-50\/70,
-.dark .tsend-app .bg-slate-50\/50,
-.dark .tsend-app .bg-slate-50\/40 {
-  background-color: hsl(223 22% 13%);
-}
-.dark .tsend-app .bg-slate-100 {
-  background-color: hsl(223 22% 16%);
-}
-.dark .tsend-app .bg-slate-200 {
-  background-color: hsl(222 20% 21%);
-}
-.dark .tsend-app .bg-slate-300 {
-  background-color: hsl(222 18% 30%);
-}
-.dark .tsend-app .bg-sky-50,
-.dark .tsend-app .bg-sky-50\/50,
-.dark .tsend-app .bg-sky-50\/70,
-.dark .tsend-app .bg-sky-50\/80 {
-  background-color: hsl(200 60% 14%);
-}
-.dark .tsend-app .bg-sky-100 {
-  background-color: hsl(200 58% 18%);
-}
-.dark .tsend-app .bg-sky-200\/30 {
-  background-color: hsl(200 58% 22% / 0.4);
-}
-.dark .tsend-app .bg-emerald-50,
-.dark .tsend-app .bg-emerald-50\/70,
-.dark .tsend-app .bg-emerald-50\/50 {
-  background-color: hsl(160 42% 12%);
-}
-.dark .tsend-app .bg-emerald-100,
-.dark .tsend-app .bg-emerald-400\/10 {
-  background-color: hsl(160 38% 16%);
-}
-.dark .tsend-app .bg-amber-50,
-.dark .tsend-app .bg-amber-50\/70,
-.dark .tsend-app .bg-amber-50\/50 {
-  background-color: hsl(40 55% 12%);
-}
-.dark .tsend-app .bg-amber-100,
-.dark .tsend-app .bg-amber-200\/60 {
-  background-color: hsl(40 45% 17%);
-}
-.dark .tsend-app .bg-rose-50,
-.dark .tsend-app .bg-rose-50\/50 {
-  background-color: hsl(350 50% 13%);
-}
-.dark .tsend-app .bg-rose-100 {
-  background-color: hsl(350 48% 18%);
-}
-.dark .tsend-app .bg-indigo-50,
-.dark .tsend-app .bg-violet-100 {
-  background-color: hsl(245 40% 17%);
-}
-.dark .tsend-app .bg-\[\#F4F6F9\] {
-  background-color: hsl(223 22% 14%);
-}
-.dark .tsend-app .bg-\[\#D9FDD3\] {
-  background-color: hsl(150 30% 18%);
-}
-
-.dark .tsend-app .text-slate-950,
 .dark .tsend-app .text-slate-900,
-.dark .tsend-app .text-slate-800 {
+.dark .tsend-app .text-slate-950 {
   color: hsl(var(--foreground));
-}
-.dark .tsend-app .text-slate-700 {
-  color: hsl(214 20% 86%);
-}
-.dark .tsend-app .text-slate-600 {
-  color: hsl(215 16% 74%);
-}
-.dark .tsend-app .text-slate-500 {
-  color: hsl(216 16% 64%);
-}
-.dark .tsend-app .text-slate-400 {
-  color: hsl(216 14% 50%);
-}
-.dark .tsend-app .text-slate-300 {
-  color: hsl(216 14% 38%);
-}
-.dark .tsend-app .text-sky-900,
-.dark .tsend-app .text-sky-800,
-.dark .tsend-app .text-sky-700 {
-  color: hsl(199 92% 72%);
-}
-.dark .tsend-app .text-sky-600 {
-  color: hsl(199 92% 62%);
-}
-.dark .tsend-app .text-emerald-600,
-.dark .tsend-app .text-emerald-700,
-.dark .tsend-app .text-emerald-800 {
-  color: hsl(152 62% 64%);
-}
-.dark .tsend-app .text-amber-600,
-.dark .tsend-app .text-amber-700,
-.dark .tsend-app .text-amber-800,
-.dark .tsend-app .text-amber-900 {
-  color: hsl(42 92% 68%);
-}
-.dark .tsend-app .text-rose-600,
-.dark .tsend-app .text-rose-700,
-.dark .tsend-app .text-rose-800 {
-  color: hsl(350 88% 70%);
-}
-.dark .tsend-app .text-indigo-600 {
-  color: hsl(235 85% 74%);
-}
-.dark .tsend-app .text-violet-700 {
-  color: hsl(262 85% 76%);
-}
-
-.dark .tsend-app .border-slate-100,
-.dark .tsend-app .border-slate-200,
-.dark .tsend-app .border-slate-200\/70,
-.dark .tsend-app .border-slate-200\/80,
-.dark .tsend-app .border-slate-300 {
-  border-color: hsl(var(--border));
-}
-.dark .tsend-app .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
-.dark .tsend-app .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
-  border-color: hsl(var(--border));
-}
-.dark .tsend-app .border-sky-100,
-.dark .tsend-app .border-sky-200,
-.dark .tsend-app .border-sky-300 {
-  border-color: hsl(200 55% 28%);
-}
-.dark .tsend-app .border-emerald-200,
-.dark .tsend-app .border-emerald-400\/20 {
-  border-color: hsl(160 40% 28%);
-}
-.dark .tsend-app .border-amber-200,
-.dark .tsend-app .border-amber-300 {
-  border-color: hsl(40 45% 30%);
-}
-.dark .tsend-app .border-rose-100,
-.dark .tsend-app .border-rose-200 {
-  border-color: hsl(350 42% 30%);
-}
-.dark .tsend-app .ring-sky-200 {
-  --tw-ring-color: hsl(200 55% 30%);
-}
-.dark .tsend-app .ring-slate-300 {
-  --tw-ring-color: hsl(222 18% 30%);
-}
-.dark .tsend-app .from-sky-50 {
-  --tw-gradient-from: hsl(200 60% 14%) var(--tw-gradient-from-position);
-  --tw-gradient-to: hsl(200 60% 14% / 0) var(--tw-gradient-to-position);
-  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
-}
-.dark .tsend-app .via-white {
-  --tw-gradient-to: hsl(var(--card) / 0) var(--tw-gradient-to-position);
-  --tw-gradient-stops: var(--tw-gradient-from), hsl(var(--card)) var(--tw-gradient-via-position), var(--tw-gradient-to);
-}
-.dark .tsend-app .to-indigo-50 {
-  --tw-gradient-to: hsl(245 40% 17%) var(--tw-gradient-to-position);
-}
-
-.dark .tsend-app .hover\:bg-slate-50:hover,
-.dark .tsend-app .hover\:bg-slate-100:hover,
-.dark .tsend-app .hover\:bg-white:hover {
-  background-color: hsl(223 22% 16%);
-}
-.dark .tsend-app .hover\:bg-sky-50:hover,
-.dark .tsend-app .hover\:bg-sky-100:hover {
-  background-color: hsl(200 60% 18%);
-}
-.dark .tsend-app .hover\:bg-rose-50:hover {
-  background-color: hsl(350 50% 16%);
-}
-.dark .tsend-app .hover\:bg-amber-50:hover {
-  background-color: hsl(40 55% 16%);
-}
-.dark .tsend-app .hover\:bg-emerald-100\/70:hover,
-.dark .tsend-app .hover\:bg-emerald-400\/15:hover {
-  background-color: hsl(160 38% 18%);
-}
-.dark .tsend-app .hover\:text-slate-950:hover,
-.dark .tsend-app .hover\:text-slate-700:hover,
-.dark .tsend-app .hover\:text-slate-600:hover {
-  color: hsl(var(--foreground));
-}
-.dark .tsend-app .hover\:border-slate-300:hover,
-.dark .tsend-app .hover\:border-slate-200\/80:hover {
-  border-color: hsl(222 20% 32%);
-}
-.dark .tsend-app .hover\:border-sky-400:hover,
-.dark .tsend-app .hover\:border-sky-500:hover {
-  border-color: hsl(199 92% 56%);
 }

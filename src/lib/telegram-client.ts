@@ -344,6 +344,7 @@ export async function executeSendJob(
   options: {
     shouldCancel: () => boolean;
     onUpdate: (job: SendJobItem, logLine?: { msg: string; status: "sent" | "failed" | "info"; time: string }) => void;
+    onRateLimit?: (info: { target: string; remainingSeconds: number; totalSeconds: number } | null) => void;
     onlyFailed?: boolean;
   }
 ): Promise<SendJobItem> {
@@ -418,20 +419,27 @@ export async function executeSendJob(
   const waitForTelegramRateLimit = async (error: TelegramApiResult<unknown>, target: string): Promise<boolean> => {
     const retryDelay = getRetryDelay(error);
     if (retryDelay === null) return false;
-    const seconds = Math.ceil(retryDelay / 1000);
+    const totalSeconds = Math.ceil(retryDelay / 1000);
     options.onUpdate(jobSnapshot(), {
-      msg: `Telegram meminta jeda ${seconds}s sebelum mencuba semula ${target}.`,
+      msg: `Telegram meminta jeda ${totalSeconds}s sebelum mencuba semula ${target}.`,
       status: "info",
       time: new Date().toLocaleTimeString(),
     });
     // Wait in short slices so the user can cancel even when Telegram
     // returns a long retry_after value.
     const deadline = Date.now() + retryDelay;
-    while (Date.now() < deadline) {
-      if (shouldCancel()) return false;
-      await sleep(Math.min(1000, deadline - Date.now()));
+    options.onRateLimit?.({ target, remainingSeconds: totalSeconds, totalSeconds });
+    try {
+      while (Date.now() < deadline) {
+        if (shouldCancel()) return false;
+        const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        options.onRateLimit?.({ target, remainingSeconds: remaining, totalSeconds });
+        await sleep(Math.min(1000, deadline - Date.now()));
+      }
+      return !shouldCancel();
+    } finally {
+      options.onRateLimit?.(null);
     }
-    return !shouldCancel();
   };
 
   const pendingRecords = job.records.filter((r) => r.status === "pending");

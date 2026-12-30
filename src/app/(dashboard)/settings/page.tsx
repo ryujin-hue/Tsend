@@ -1,11 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-}
 import {
   Bot,
   Eye,
@@ -20,6 +15,9 @@ import {
   ExternalLink,
   Loader2,
   Palette,
+  Download,
+  Upload,
+  Smartphone,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -48,6 +46,11 @@ import {
   importWorkspaceBackup,
 } from "@/lib/local-store";
 import { verifyBotToken, type BotInfoResponse } from "@/lib/telegram-client";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
 
 export default function SettingsPage() {
   const [tokenInput, setTokenInput] = useState("");
@@ -231,73 +234,70 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <AlertDialog open={pendingAction !== null} onOpenChange={(isOpen) => !isOpen && setPendingAction(null)}>
-        <AlertDialogContent><AlertDialogHeader>
-          <AlertDialogTitle>{pendingAction === "images" ? "Padam semua gambar?" : pendingAction === "history" ? "Padam semua sejarah?" : "Set semula semua data pelayar?"}</AlertDialogTitle>
-          <AlertDialogDescription>{pendingAction === "images" ? "Semua gambar dalam storan tempatan pelayar ini akan dipadam. Mesej Telegram tidak terjejas." : pendingAction === "history" ? "Semua rekod sejarah penghantaran tempatan akan dipadam." : "Semua gambar, group, sejarah, token bot dan Telegram ID yang disimpan dalam pelayar ini akan dipadam. Tindakan ini tidak boleh dibuat asal."}</AlertDialogDescription>
-        </AlertDialogHeader><AlertDialogFooter>
-          <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction onClick={(event) => { event.preventDefault(); void confirmPendingAction(); }} className="bg-rose-600 hover:bg-rose-700 text-white">Sahkan pemadaman</AlertDialogAction>
-        </AlertDialogFooter></AlertDialogContent>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingAction === "images"
+                ? "Padam semua gambar?"
+                : pendingAction === "history"
+                ? "Padam semua sejarah?"
+                : "Set semula semua data pelayar?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingAction === "images"
+                ? "Semua gambar dalam storan tempatan pelayar ini akan dipadam. Mesej Telegram tidak terjejas."
+                : pendingAction === "history"
+                ? "Semua rekod sejarah penghantaran tempatan akan dipadam."
+                : "Semua gambar, group, sejarah, token bot dan Telegram ID yang disimpan dalam pelayar ini akan dipadam. Tindakan ini tidak boleh dibuat asal."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => { event.preventDefault(); void confirmPendingAction(); }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Sahkan pemadaman
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
       </AlertDialog>
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Tetapan
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Urus Telegram Bot Token anda sendiri, pilihan penghantaran dan storan pelayar.
+
+      {/* Studio Header */}
+      <header className="border-b border-border pb-5">
+        <span className="studio-eyebrow">Konfigurasi Lokal</span>
+        <h1 className="mt-1.5">Tetapan</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Urus Telegram Bot Token anda sendiri, tema paparan, sandaran workspace dan storan pelayar.
         </p>
-      </div>
+      </header>
 
-      <section className="surface-card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div><h2 className="text-sm font-semibold text-slate-900">Aplikasi Tsend</h2><p className="mt-1 text-xs text-slate-500">Pasang Tsend pada peranti untuk akses seperti aplikasi.</p></div>
-        <Button type="button" onClick={() => { void handleInstallPwa(); }} disabled={!installSupported} className="rounded-xl bg-sky-600 text-white hover:bg-sky-700">Pasang Aplikasi (Install PWA)</Button>
-      </section>
-
-      <section className="surface-card p-5 space-y-3">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
-            <Palette className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Penampilan</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Pilih tema cerah, gelap atau ikut tetapan sistem peranti anda.</p>
-          </div>
-        </div>
-        <ThemeSetting />
-      </section>
-
-      <section className="surface-card p-5 space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">Sandaran & Pemulihan Tetapan</h2>
-          <p className="text-xs text-slate-500 mt-1">Eksport group, Forum Topic, templat kapsyen dan tetapan lalai. Bot Token tidak disertakan.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={handleExportBackup} className="rounded-xl bg-sky-600 text-white hover:bg-sky-700">Eksport Sandaran (.json)</Button>
-          <label className="inline-flex cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-            Import Sandaran (.json)
-            <input type="file" accept="application/json,.json" className="hidden" onChange={(event) => { void handleImportBackup(event.target.files?.[0]); event.currentTarget.value = ""; }} />
-          </label>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 space-y-5">
-          {/* Telegram Bot Card */}
-          <section className="surface-card p-6 space-y-5">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left Column */}
+        <div className="space-y-5 lg:col-span-7">
+          {/* Telegram Bot Token Card */}
+          <section className="surface-card space-y-5 p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-                  {botIconFailed ? <Bot className="h-5 w-5" /> : <img src="/brand/tsend-app-icon.svg" alt="" loading="lazy" decoding="async" className="h-8 w-8 rounded-lg object-contain" onError={() => setBotIconFailed(true)} />}
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
+                  {botIconFailed ? (
+                    <Bot className="h-5 w-5" />
+                  ) : (
+                    <img
+                      src="/brand/tsend-app-icon.svg"
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-8 w-8 rounded object-contain"
+                      onError={() => setBotIconFailed(true)}
+                    />
+                  )}
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    Telegram Bot Token Anda
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Setiap pengguna guna token bot masing-masing.
-                  </p>
+                  <h2 className="text-base font-semibold text-foreground">Telegram Bot Token Anda</h2>
+                  <p className="text-xs text-muted-foreground">Setiap pengguna menggunakan token bot masing-masing.</p>
                 </div>
               </div>
               <Button
@@ -305,39 +305,39 @@ export default function SettingsPage() {
                 size="icon"
                 onClick={() => checkToken(savedToken)}
                 disabled={!savedToken || checking}
-                className="rounded-xl"
+                className="h-10 w-10 shrink-0"
                 aria-label="Semak sambungan bot"
               >
-                <RefreshCw className={cn("h-4 w-4 text-slate-500", checking && "animate-spin")} />
+                <RefreshCw className={cn("h-4 w-4 text-muted-foreground", checking && "animate-spin")} />
               </Button>
             </div>
 
-            {/* Live Status */}
+            {/* Live Status Banner */}
             <div
               className={cn(
-                "flex items-center justify-between gap-3 p-4 rounded-xl border",
+                "flex items-center justify-between gap-3 rounded-lg border p-3.5",
                 botInfo.connected
-                  ? "bg-emerald-50/70 border-emerald-200/80"
-                  : "bg-slate-50 border-slate-200/80"
+                  ? "border-emerald-500/30 bg-emerald-500/[0.08]"
+                  : "border-border bg-muted/40"
               )}
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex min-w-0 items-center gap-3">
                 {checking ? (
-                  <Loader2 className="h-5 w-5 animate-spin text-sky-600 shrink-0" />
+                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
                 ) : botInfo.connected ? (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
                 ) : (
-                  <XCircle className="h-5 w-5 text-slate-400 shrink-0" />
+                  <XCircle className="h-5 w-5 shrink-0 text-muted-foreground" />
                 )}
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900 truncate">
+                  <p className="truncate font-mono text-sm font-semibold text-foreground">
                     {botInfo.connected
                       ? `@${botInfo.username}`
                       : savedToken
                       ? "Tidak dapat disambungkan"
                       : "Belum disambungkan"}
                   </p>
-                  <p className="text-xs text-slate-500 truncate">
+                  <p className="truncate text-xs text-muted-foreground">
                     {botInfo.connected
                       ? botInfo.firstName || "Bot sedia digunakan"
                       : botInfo.error || "Dapatkan token daripada @BotFather di Telegram"}
@@ -347,10 +347,10 @@ export default function SettingsPage() {
               <Badge
                 variant="outline"
                 className={cn(
-                  "text-[11px] shrink-0",
+                  "shrink-0 font-mono",
                   botInfo.connected
-                    ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                    : "bg-white text-slate-600 border-slate-200"
+                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : "border-border bg-card text-muted-foreground"
                 )}
               >
                 {botInfo.connected ? "Aktif" : "Offline"}
@@ -359,10 +359,10 @@ export default function SettingsPage() {
 
             {/* Token Input */}
             <div className="space-y-2">
-              <label htmlFor="bot-token-input" className="text-xs font-medium text-slate-700">
+              <label htmlFor="bot-token-input" className="text-xs font-medium text-foreground">
                 Bot API Token {savedToken ? "(kemas kini token baharu)" : ""}
               </label>
-              <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
                   <Input
                     id="bot-token-input"
@@ -373,43 +373,41 @@ export default function SettingsPage() {
                     placeholder="123456789:AAH..."
                     value={tokenInput}
                     onChange={(e) => setTokenInput(e.target.value)}
-                    className="pr-10 rounded-xl font-mono text-sm"
+                    className="pr-11 font-mono text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowToken((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
                     aria-label={showToken ? "Sembunyikan token" : "Tunjukkan token"}
                   >
                     {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
-                <Button
-                  onClick={handleSaveToken}
-                  disabled={checking}
-                  className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white shrink-0"
-                >
-                  Simpan & Semak
+                <Button onClick={handleSaveToken} disabled={checking} className="min-h-[44px] shrink-0 sm:min-h-[40px]">
+                  Simpan &amp; Semak
                 </Button>
                 {savedToken && (
                   <Button
                     variant="outline"
                     onClick={handleClearToken}
-                    className="rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 shrink-0"
+                    className="min-h-[44px] shrink-0 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-[40px]"
                   >
                     Padam
                   </Button>
                 )}
               </div>
-              <p className="text-xs text-slate-500 flex items-center gap-1.5 pt-0.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-sky-600 shrink-0" />
-                Token hanya disimpan dalam <code className="font-mono text-[11px]">localStorage</code> pelayar anda dan tidak pernah dikongsi dengan pengguna lain.
+              <p className="flex items-start gap-1.5 pt-0.5 text-xs text-muted-foreground">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>
+                  Token hanya disimpan dalam <code className="rounded bg-muted px-1 font-mono text-[11px]">localStorage</code> pelayar anda dan tidak pernah dikongsi.
+                </span>
               </p>
             </div>
 
             {/* Telegram ID */}
-            <div className="space-y-2 pt-3 border-t border-slate-100">
-              <label htmlFor="telegram-id-input" className="text-xs font-medium text-slate-700">
+            <div className="space-y-2 border-t border-border pt-4">
+              <label htmlFor="telegram-id-input" className="text-xs font-medium text-foreground">
                 Telegram ID Anda (pilihan)
               </label>
               <div className="flex gap-2">
@@ -420,9 +418,9 @@ export default function SettingsPage() {
                   placeholder="Contoh: 123456789"
                   value={telegramId}
                   onChange={(e) => setTelegramId(e.target.value)}
-                  className="rounded-xl font-mono text-sm"
+                  className="font-mono text-sm"
                 />
-                <Button onClick={handleSaveId} variant="outline" className="rounded-xl shrink-0">
+                <Button onClick={handleSaveId} variant="outline" className="min-h-[44px] shrink-0 sm:min-h-[40px]">
                   Simpan
                 </Button>
               </div>
@@ -430,124 +428,198 @@ export default function SettingsPage() {
           </section>
 
           {/* Defaults Card */}
-          <section className="surface-card p-6 space-y-5">
+          <section className="surface-card space-y-5 p-5 sm:p-6">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-muted-foreground">
                 <Sliders className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Tetapan Lalai Penghantaran
-                </h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-base font-semibold text-foreground">Tetapan Lalai Penghantaran</h2>
+                <p className="text-xs text-muted-foreground">
                   Telegram menentukan tempoh menunggu apabila had kadar dicapai.
                 </p>
               </div>
             </div>
 
             <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/35 p-3.5">
                 <div>
-                  <p className="text-sm font-medium text-slate-900">Mod Album secara lalai</p>
-                  <p className="text-xs text-slate-500">Hantar beberapa gambar dalam 1 mesej</p>
+                  <p className="text-sm font-medium text-foreground">Mod Album secara lalai</p>
+                  <p className="text-xs text-muted-foreground">Hantar beberapa gambar dalam 1 mesej</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2.5">
-                  <span className={cn("text-xs font-semibold", sendAsAlbum ? "text-sky-700" : "text-slate-500")}>{sendAsAlbum ? "Aktif" : "Tidak aktif"}</span>
+                  <span className={cn("font-mono text-xs font-medium", sendAsAlbum ? "text-primary" : "text-muted-foreground")}>
+                    {sendAsAlbum ? "Aktif" : "Mati"}
+                  </span>
                   <Switch checked={sendAsAlbum} onCheckedChange={setSendAsAlbum} aria-label="Mod Album secara lalai" />
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex justify-between text-xs">
-                  <span className="font-medium text-slate-700">Saiz Album Lalai</span>
-                  <span className="font-semibold text-sky-700 tabular-nums">{albumSize} gambar</span>
+                  <span className="font-medium text-foreground">Saiz Album Lalai</span>
+                  <span className="font-mono font-semibold text-primary tabular-nums">{albumSize} gambar</span>
                 </div>
                 <Slider min={2} max={10} step={1} value={[albumSize]} onValueChange={([v]) => setAlbumSize(v)} />
               </div>
-
             </div>
 
-            <Button onClick={handleSavePrefs} className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white">
+            <Button onClick={handleSavePrefs} variant="secondary" className="min-h-[44px] w-full font-semibold">
               Simpan Tetapan Lalai
             </Button>
           </section>
-        </div>
 
-        {/* Right Column: Storage & Attribution */}
-        <div className="lg:col-span-5 space-y-5">
-          <section className="surface-card p-6 space-y-4">
+          {/* Appearance Card */}
+          <section className="surface-card space-y-4 p-5 sm:p-6">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
-                <HardDrive className="h-5 w-5" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-muted-foreground">
+                <Palette className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Storan Pelayar Anda
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Data peribadi diasingkan pada peranti ini.
+                <h2 className="text-base font-semibold text-foreground">Penampilan</h2>
+                <p className="text-xs text-muted-foreground">
+                  Pilih tema cerah, gelap atau ikut tetapan sistem peranti anda.
                 </p>
               </div>
             </div>
+            <ThemeSetting />
+          </section>
+        </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                <span className="text-slate-500 block">Gambar</span>
-                <span className="text-lg font-bold text-slate-900 tabular-nums">{summary.imageCount}</span>
+        {/* Right Column: Backup, PWA, Storage, Credits */}
+        <div className="space-y-5 lg:col-span-5">
+          {/* JSON Workspace Backup Card */}
+          <section className="surface-card space-y-4 p-5 sm:p-6">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Sandaran &amp; Pemulihan Tetapan</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Eksport group, Forum Topic, templat kapsyen dan tetapan lalai dalam format JSON.
+              </p>
+            </div>
+            <div className="surface-card-inset flex items-start gap-2 p-2.5 text-[11px] text-muted-foreground">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+              <span>Bot Token tidak disertakan dalam fail sandaran atas sebab keselamatan.</span>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <Button type="button" onClick={handleExportBackup} className="min-h-[44px] flex-1">
+                <Download className="h-4 w-4" />
+                Eksport Sandaran (.json)
+              </Button>
+              <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted">
+                <Upload className="h-4 w-4" />
+                Import Sandaran (.json)
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(event) => {
+                    void handleImportBackup(event.target.files?.[0]);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* PWA Install Card */}
+          <section className="surface-card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-muted-foreground">
+                <Smartphone className="h-4 w-4" />
               </div>
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                <span className="text-slate-500 block">Saiz Media</span>
-                <span className="text-lg font-bold text-slate-900 tabular-nums">
-                  {formatFileSize(summary.totalBytes)}
-                </span>
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">Aplikasi Tsend</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">Pasang untuk akses seperti aplikasi.</p>
               </div>
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                <span className="text-slate-500 block">Group</span>
-                <span className="text-lg font-bold text-slate-900 tabular-nums">{summary.groupCount}</span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => { void handleInstallPwa(); }}
+              disabled={!installSupported}
+              className="min-h-[44px] shrink-0"
+            >
+              Pasang Aplikasi (Install PWA)
+            </Button>
+          </section>
+
+          {/* Storage Summary & Danger Zone */}
+          <section className="surface-card space-y-4 p-5 sm:p-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-muted-foreground">
+                <HardDrive className="h-5 w-5" />
               </div>
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                <span className="text-slate-500 block">Rekod Sejarah</span>
-                <span className="text-lg font-bold text-slate-900 tabular-nums">{summary.jobCount}</span>
+              <div>
+                <h2 className="text-base font-semibold text-foreground">Storan Pelayar Anda</h2>
+                <p className="text-xs text-muted-foreground">Data peribadi diasingkan pada peranti ini.</p>
               </div>
             </div>
 
-            <div className="space-y-2 pt-2">
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-lg border border-border bg-muted/35 p-3">
+                <span className="block text-muted-foreground">Gambar</span>
+                <span className="mt-0.5 block font-mono text-lg font-semibold text-foreground tabular-nums">
+                  {summary.imageCount}
+                </span>
+              </div>
+              <div className="rounded-lg border border-border bg-muted/35 p-3">
+                <span className="block text-muted-foreground">Saiz Media</span>
+                <span className="mt-0.5 block font-mono text-lg font-semibold text-foreground tabular-nums">
+                  {formatFileSize(summary.totalBytes)}
+                </span>
+              </div>
+              <div className="rounded-lg border border-border bg-muted/35 p-3">
+                <span className="block text-muted-foreground">Group</span>
+                <span className="mt-0.5 block font-mono text-lg font-semibold text-foreground tabular-nums">
+                  {summary.groupCount}
+                </span>
+              </div>
+              <div className="rounded-lg border border-border bg-muted/35 p-3">
+                <span className="block text-muted-foreground">Rekod Sejarah</span>
+                <span className="mt-0.5 block font-mono text-lg font-semibold text-foreground tabular-nums">
+                  {summary.jobCount}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-border pt-3">
               <Button
                 variant="outline"
                 onClick={() => setPendingAction("images")}
-                className="w-full justify-start rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50"
+                className="min-h-[44px] w-full justify-start border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
-                <Trash2 className="h-4 w-4 mr-2" />
+                <Trash2 className="h-4 w-4" />
                 Padam Semua Gambar
               </Button>
               <Button
                 variant="outline"
                 onClick={() => setPendingAction("history")}
-                className="w-full justify-start rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50"
+                className="min-h-[44px] w-full justify-start border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
-                <Trash2 className="h-4 w-4 mr-2" />
+                <Trash2 className="h-4 w-4" />
                 Padam Semua Sejarah
               </Button>
               <Button
                 variant="ghost"
                 onClick={() => setPendingAction("reset")}
-                className="w-full justify-start rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50"
+                className="min-h-[44px] w-full justify-start text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
               >
                 Set Semula Semua Data Pelayar
               </Button>
             </div>
           </section>
 
-          <section className="surface-card p-6 space-y-2">
-            <h2 className="text-sm font-semibold text-slate-900">Kredit & Sumber</h2>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Berdasarkan repositori asal oleh <strong className="text-slate-800">ryujin-hue</strong>. Dihoskan sedia untuk Cloudflare Pages tanpa authentication.
+          {/* Credits */}
+          <section className="surface-card space-y-2 p-5">
+            <h2 className="text-sm font-semibold text-foreground">Kredit &amp; Sumber</h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Berdasarkan repositori asal oleh <strong className="text-foreground">ryujin-hue</strong>. Dihoskan sedia untuk Cloudflare Pages tanpa authentication.
             </p>
             <a
               href="https://github.com/ryujin-hue/TLSEND"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-600 hover:text-sky-700 pt-1"
+              className="inline-flex items-center gap-1.5 pt-1 text-xs font-medium text-primary hover:underline"
             >
               ryujin-hue/TLSEND
               <ExternalLink className="h-3.5 w-3.5" />

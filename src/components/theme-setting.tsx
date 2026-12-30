@@ -34,9 +34,9 @@ export function ThemeSetting() {
             data-testid={`theme-option-${option.value}`}
             onClick={() => setTheme(option.value)}
             className={cn(
-              "relative flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition-all",
+              "relative flex min-h-[44px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
               active
-                ? "border-primary bg-primary/10 text-primary"
+                ? "border-primary/50 bg-accent text-accent-foreground"
                 : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >

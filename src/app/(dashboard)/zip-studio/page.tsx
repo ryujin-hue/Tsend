@@ -1,18 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   File,
   FileImage,
   Folder,
+  FolderOpen,
   Gamepad2,
   Loader2,
   MessageSquare,
+  Pause,
   Play,
   Plus,
+  RotateCcw,
   Send,
   ShieldCheck,
   Upload,
@@ -24,11 +33,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { STUDIO_EASE, StudioPanelReveal } from "@/components/motion-primitives";
 import { getStoredBotToken } from "@/lib/client-token";
 import { getGroups, type StoredGroup } from "@/lib/local-store";
 import { createTelegramForumTopic, sendFileToTopic } from "@/lib/telegram-client";
 import { extractZip, type ExtractedZipFile } from "@/lib/zip-reader";
-import { formatFileSize } from "@/lib/utils";
+import { cn, formatFileSize } from "@/lib/utils";
 import { toast } from "sonner";
 
 interface SavedTopic {
@@ -69,8 +79,6 @@ function SnakeArcade({ active }: { active: boolean }) {
     setOver(false);
     setPaused(false);
   };
-
-
 
   useEffect(() => {
     if (!active || paused || over) return;
@@ -119,19 +127,22 @@ function SnakeArcade({ active }: { active: boolean }) {
   };
 
   return (
-    <section tabIndex={0} onKeyDown={handleKeyDown} className="rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 text-white outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
-      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
+    <section
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      className="rounded-xl border border-border bg-[#0b1016] text-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <Gamepad2 className="h-4 w-4 text-lime-400" />
-          <div>
-            <p className="text-sm font-semibold">Snake Arcade</p>
-            <p className="text-[11px] text-slate-400">Main sambil Tsend bekerja</p>
-          </div>
+          <Gamepad2 className="h-4 w-4 text-emerald-400" />
+          <p className="text-xs font-semibold">Snake Arcade</p>
         </div>
-        <Badge className="bg-lime-400/15 text-lime-300 border-0">SCORE {score}</Badge>
+        <Badge className="border border-emerald-500/30 bg-emerald-500/15 font-mono text-[10.5px] text-emerald-300 tabular-nums">
+          SCORE {score}
+        </Badge>
       </div>
-      <div className="p-3 sm:p-4">
-        <div className="grid grid-cols-12 gap-[3px] max-w-[300px] mx-auto aspect-square p-2 rounded-xl bg-slate-900 border border-slate-800">
+      <div className="flex flex-col items-center gap-4 p-4 sm:flex-row sm:items-start sm:justify-center sm:gap-6">
+        <div className="grid aspect-square w-full max-w-[240px] grid-cols-12 gap-[2px] rounded-lg border border-white/10 bg-[#121923] p-1.5">
           {Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, index) => {
             const x = index % BOARD_SIZE;
             const y = Math.floor(index / BOARD_SIZE);
@@ -142,36 +153,79 @@ function SnakeArcade({ active }: { active: boolean }) {
               <div
                 key={index}
                 className={
-                  isHead ? "rounded-[3px] bg-lime-300" :
-                  isSnake ? "rounded-[3px] bg-lime-500" :
-                  isFood ? "rounded-full bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,.7)]" :
-                  "rounded-[2px] bg-slate-800"
+                  isHead ? "rounded-[2px] bg-emerald-300" :
+                  isSnake ? "rounded-[2px] bg-emerald-500" :
+                  isFood ? "rounded-full bg-rose-400" :
+                  "rounded-[2px] bg-white/[0.04]"
                 }
               />
             );
           })}
         </div>
-        {(over || paused) && (
-          <p className="text-center text-xs text-slate-300 mt-2">
-            {over ? "Game over — tekan Main semula." : "Permainan dijeda."}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
-          <Button size="sm" variant="secondary" onClick={() => setPaused((value) => !value)} disabled={over}>
-            {paused ? <Play className="h-3.5 w-3.5 mr-1" /> : <X className="h-3.5 w-3.5 mr-1" />}
-            {paused ? "Sambung" : "Jeda"}
-          </Button>
-          <Button size="sm" variant="outline" className="border-slate-700 bg-slate-900 text-white hover:bg-slate-800" onClick={reset}>
-            Main semula
-          </Button>
-        </div>
-        <div className="grid grid-cols-3 gap-1 max-w-[150px] mx-auto mt-3">
-          <span />
-          <Button size="icon" variant="secondary" aria-label="Atas" onClick={() => turn(0, -1)}>↑</Button>
-          <span />
-          <Button size="icon" variant="secondary" aria-label="Kiri" onClick={() => turn(-1, 0)}>←</Button>
-          <Button size="icon" variant="secondary" aria-label="Bawah" onClick={() => turn(0, 1)}>↓</Button>
-          <Button size="icon" variant="secondary" aria-label="Kanan" onClick={() => turn(1, 0)}>→</Button>
+
+        <div className="flex flex-col items-center gap-3">
+          {(over || paused) && (
+            <p className="text-xs text-slate-300">
+              {over ? "Game over — tekan Main semula." : "Permainan dijeda."}
+            </p>
+          )}
+          <div className="grid grid-cols-3 gap-1.5">
+            <span />
+            <button
+              type="button"
+              aria-label="Atas"
+              onClick={() => turn(0, -1)}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white active:bg-white/20"
+            >
+              <ArrowUp className="h-4 w-4" />
+            </button>
+            <span />
+            <button
+              type="button"
+              aria-label="Kiri"
+              onClick={() => turn(-1, 0)}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white active:bg-white/20"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Bawah"
+              onClick={() => turn(0, 1)}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white active:bg-white/20"
+            >
+              <ArrowDown className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Kanan"
+              onClick={() => turn(1, 0)}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white active:bg-white/20"
+            >
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="min-h-[38px] bg-white/15 text-white hover:bg-white/25"
+              onClick={() => setPaused((value) => !value)}
+              disabled={over}
+            >
+              {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              {paused ? "Sambung" : "Jeda"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="min-h-[38px] border-white/15 bg-transparent text-white hover:bg-white/10"
+              onClick={reset}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Main semula
+            </Button>
+          </div>
         </div>
       </div>
     </section>
@@ -191,6 +245,7 @@ export default function ZipStudioPage() {
   const [autoTopicsByFolder, setAutoTopicsByFolder] = useState(false);
   const [archive, setArchive] = useState<File | null>(null);
   const [entries, setEntries] = useState<ExtractedZipFile[]>([]);
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<"idle" | "extracting" | "sending">("idle");
   const [progress, setProgress] = useState(0);
@@ -198,6 +253,8 @@ export default function ZipStudioPage() {
   const [failed, setFailed] = useState<string[]>([]);
   const [logs, setLogs] = useState<string[]>([]);
   const [hasToken, setHasToken] = useState(false);
+  const [arcadeOpen, setArcadeOpen] = useState(false);
+  const [draggingZip, setDraggingZip] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -215,6 +272,22 @@ export default function ZipStudioPage() {
   const selectedThreadId = selectedTopic === "general" ? null : Number(selectedTopic);
   const totalBytes = entries.reduce((sum, entry) => sum + entry.file.size, 0);
 
+  const groupedEntries = useMemo(() => {
+    const map = new Map<string, ExtractedZipFile[]>();
+    for (const entry of entries) {
+      const parts = entry.path.split("/");
+      const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : "(akar arkib)";
+      const list = map.get(folder) ?? [];
+      list.push(entry);
+      map.set(folder, list);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [entries]);
+
+  const toggleFolder = (folder: string) => {
+    setExpandedFolders((prev) => ({ ...prev, [folder]: !(prev[folder] ?? true) }));
+  };
+
   const handleExtract = async () => {
     if (!archive) {
       toast.error("Pilih fail ZIP dahulu.");
@@ -228,6 +301,7 @@ export default function ZipStudioPage() {
     try {
       const extracted = await extractZip(archive);
       setEntries(extracted);
+      setExpandedFolders({});
       setProgress(100);
       setLogs((current) => [...current, `Ekstrak selesai: ${extracted.length} fail.`]);
       toast.success(`${extracted.length} fail berjaya diekstrak.`);
@@ -368,159 +442,380 @@ export default function ZipStudioPage() {
     setSent(0);
     setFailed([]);
     setLogs([]);
+    setArcadeOpen(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+    <div className="space-y-5">
+      {/* Studio Header */}
+      <header className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-2">
-            <div className="h-10 w-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
-              <Archive className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">ZIP Studio</h1>
-              <p className="text-sm text-slate-500">Ekstrak arkib dan hantar fail ke Telegram Forum Topic.</p>
-            </div>
-          </div>
+          <span className="studio-eyebrow">03 · Arkib &amp; Forum Topic</span>
+          <h1 className="mt-1.5">ZIP Studio</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Ekstrak arkib ZIP secara lokal dan hantar setiap fail terus ke Telegram Forum Topic.
+          </p>
         </div>
-        <Badge variant="outline" className={hasToken ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200"}>
-          <span className={`h-1.5 w-1.5 rounded-full mr-1.5 ${hasToken ? "bg-emerald-500" : "bg-amber-500"}`} />
+        <Badge
+          variant="outline"
+          className={cn(
+            "w-fit shrink-0 font-mono text-[11px]",
+            hasToken
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+          )}
+        >
+          <span className={cn("h-1.5 w-1.5 rounded-full", hasToken ? "bg-emerald-500" : "bg-amber-500")} />
           {hasToken ? "Bot token tersedia" : "Bot belum disambung"}
         </Badge>
-      </div>
+      </header>
 
-      <section className="surface-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <Upload className="h-4 w-4 text-sky-600" />
-          <h2 className="text-sm font-semibold text-slate-900">1. Pilih arkib ZIP</h2>
-        </div>
-        <Input
-          ref={fileInputRef}
-          type="file"
-          accept=".zip,application/zip"
-          className="h-11 w-full cursor-pointer rounded-xl text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-sky-700 hover:file:bg-sky-100"
-          disabled={busy}
-          onChange={(event) => setArchive(event.target.files?.[0] || null)}
-        />
-        {archive && (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <Archive className="h-5 w-5 text-sky-600 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900 truncate">{archive.name}</p>
-                <p className="text-xs text-slate-500">{formatFileSize(archive.size)}</p>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left: Archive Picker + Inspector Tree */}
+        <div className="space-y-5 lg:col-span-7">
+          <section className="surface-card space-y-4 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] font-semibold text-primary">01</span>
+                <h2 className="text-sm font-semibold text-foreground">Pilih arkib ZIP</h2>
+              </div>
+              <Archive className="h-4 w-4 text-muted-foreground" />
+            </div>
+
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDraggingZip(true); }}
+              onDragLeave={() => setDraggingZip(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDraggingZip(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file && !busy) setArchive(file);
+              }}
+              className={cn(
+                "rounded-lg border border-dashed p-4 transition-colors",
+                draggingZip ? "border-primary bg-primary/[0.06]" : "border-border bg-muted/30"
+              )}
+            >
+              <Input
+                ref={fileInputRef}
+                type="file"
+                accept=".zip,application/zip"
+                className="h-11 w-full cursor-pointer rounded-lg text-sm file:mr-3 file:rounded-md file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-foreground hover:file:bg-accent/80"
+                disabled={busy}
+                onChange={(event) => setArchive(event.target.files?.[0] || null)}
+              />
+              <div className="mt-3 flex flex-wrap gap-1.5 font-mono text-[10.5px] text-muted-foreground">
+                <span className="rounded border border-border bg-card px-2 py-0.5">Maks 50 MB ZIP</span>
+                <span className="rounded border border-border bg-card px-2 py-0.5">Maks 250 fail</span>
+                <span className="rounded border border-border bg-card px-2 py-0.5">150 MB ekstrak</span>
               </div>
             </div>
-            <Button size="icon" variant="ghost" onClick={clearArchive} disabled={busy} aria-label="Buang ZIP">
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-        <p className="text-xs text-slate-500">Had keselamatan: ZIP maksimum 50 MB, 250 fail, 150 MB selepas ekstrak, dan 48 MB setiap fail. ZIP standard sahaja; ZIP64/encrypted tidak disokong.</p>
-        <Button onClick={handleExtract} disabled={!archive || busy} className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white">
-          {busy && stage === "extracting" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Archive className="h-4 w-4 mr-2" />}
-          Ekstrak ZIP
-        </Button>
-      </section>
 
-      <section className="surface-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-sky-600" />
-          <h2 className="text-sm font-semibold text-slate-900">2. Pilih Group dan Topic</h2>
+            {archive && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
+                    <Archive className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">{archive.name}</p>
+                    <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                      {formatFileSize(archive.size)}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={clearArchive}
+                  disabled={busy}
+                  aria-label="Buang ZIP"
+                  className="h-10 w-10 sm:h-9 sm:w-9"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+
+            <Button
+              onClick={handleExtract}
+              disabled={!archive || busy}
+              className="min-h-[44px] w-full sm:w-auto"
+            >
+              {busy && stage === "extracting" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Archive className="h-4 w-4" />
+              )}
+              Ekstrak ZIP
+            </Button>
+          </section>
+
+          {/* Extracted Folder/File Preview Tree */}
+          {entries.length > 0 && (
+            <section className="surface-card overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    3. Kandungan ZIP ({entries.length} fail)
+                  </h2>
+                  <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {formatFileSize(totalBytes)} · {groupedEntries.length} folder ·{" "}
+                    {entries.filter((entry) => entry.file.type.startsWith("image/")).length} imej
+                  </p>
+                </div>
+                <Button
+                  onClick={handleSend}
+                  disabled={busy || !selectedGroup}
+                  className="min-h-[44px] sm:min-h-[40px]"
+                >
+                  {busy && stage === "sending" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  Hantar {entries.length} fail
+                </Button>
+              </div>
+
+              <div className="max-h-96 divide-y divide-border overflow-y-auto scrollbar-thin">
+                {groupedEntries.map(([folder, files]) => {
+                  const isExpanded = expandedFolders[folder] ?? true;
+                  return (
+                    <div key={folder}>
+                      <button
+                        type="button"
+                        onClick={() => toggleFolder(folder)}
+                        className="flex min-h-[44px] w-full items-center gap-2 bg-muted/35 px-4 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted/65 sm:px-5"
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        )}
+                        {isExpanded ? (
+                          <FolderOpen className="h-4 w-4 shrink-0 text-primary" />
+                        ) : (
+                          <Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate font-mono">{folder}</span>
+                        <span className="shrink-0 rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums border border-border">
+                          {files.length}
+                        </span>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="divide-y divide-border/60">
+                          {files.map((entry, idx) => {
+                            const fileName = entry.path.split("/").pop() || entry.path;
+                            return (
+                              <div
+                                key={entry.path + idx}
+                                className="flex items-center gap-2.5 py-2.5 pl-10 pr-4 text-xs sm:pl-12 sm:pr-5"
+                              >
+                                {entry.file.type.startsWith("image/") ? (
+                                  <FileImage className="h-4 w-4 shrink-0 text-primary" />
+                                ) : (
+                                  <File className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                )}
+                                <p className="min-w-0 flex-1 truncate text-foreground">{fileName}</p>
+                                <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                                  {formatFileSize(entry.file.size)}
+                                </span>
+                                {entry.file.size > 10 * 1024 * 1024 && (
+                                  <Badge variant="outline" className="shrink-0">Dokumen</Badge>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-slate-600">Telegram Group</span>
-          <Select value={selectedGroupId || undefined} onValueChange={(value) => { setSelectedGroupId(value); setSelectedTopic("general"); }} disabled={busy}>
-            <SelectTrigger className="w-full h-11 rounded-xl bg-white text-sm"><SelectValue placeholder="Pilih group..." /></SelectTrigger>
-            <SelectContent>
-              {groups.map((group) => <SelectItem key={group.id} value={group.id}>{group.title} ({group.chatId})</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </label>
-        {selectedGroup && (
-          <>
+
+        {/* Right: Forum Topic Destination & Progress Queue */}
+        <div className="space-y-5 lg:sticky lg:top-[76px] lg:col-span-5">
+          <section className="surface-card space-y-4 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] font-semibold text-primary">02</span>
+                <h2 className="text-sm font-semibold text-foreground">Pilih Group dan Topic</h2>
+              </div>
+              <MessageSquare className="h-4 w-4 text-muted-foreground" />
+            </div>
+
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-600">Destinasi Topic</span>
-              <Select value={selectedTopic} onValueChange={setSelectedTopic} disabled={busy}>
-                <SelectTrigger className="w-full h-11 rounded-xl bg-white text-sm"><SelectValue placeholder="Pilih Topic" /></SelectTrigger>
+              <span className="text-xs font-medium text-muted-foreground">Telegram Group</span>
+              <Select
+                value={selectedGroupId || undefined}
+                onValueChange={(value) => { setSelectedGroupId(value); setSelectedTopic("general"); }}
+                disabled={busy}
+              >
+                <SelectTrigger className="h-11 w-full rounded-lg bg-card text-sm">
+                  <SelectValue placeholder="Pilih group..." />
+                </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="general">General (tanpa Topic khusus)</SelectItem>
-                  {topics.map((topic) => <SelectItem key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</SelectItem>)}
+                  {groups.map((group) => (
+                    <SelectItem key={group.id} value={group.id}>
+                      {group.title} ({group.chatId})
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </label>
-            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
-              <span className="min-w-0"><span className="block text-xs font-semibold text-slate-800">Cipta Topic automatik mengikut nama folder</span><span className="block text-[11px] text-slate-500">Fail dalam subfolder dihantar ke Topic folder; fail akar ke General.</span></span>
-              <Switch checked={autoTopicsByFolder} onCheckedChange={setAutoTopicsByFolder} disabled={busy} />
-            </label>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <Input value={topicName} onChange={(event) => setTopicName(event.target.value)} maxLength={128} placeholder="Nama Topic baharu..." disabled={busy} className="h-11 min-w-0 flex-1 rounded-xl text-sm" />
-              <Button onClick={handleCreateTopic} disabled={busy || !topicName.trim()} variant="outline" className="rounded-xl">
-                <Plus className="h-4 w-4 mr-1.5" /> Cipta Topic
-              </Button>
-            </div>
-            <p className="text-xs text-slate-500">Bot perlu menjadi admin dengan kebenaran mengurus topik. Topic yang dicipta melalui Tsend disimpan dalam pelayar ini; Topic sedia ada tidak boleh disenaraikan secara automatik oleh Telegram Bot API.</p>
-          </>
-        )}
-      </section>
 
-      {entries.length > 0 && (
-        <section className="surface-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">3. Kandungan ZIP ({entries.length} fail)</h2>
-              <p className="text-xs text-slate-500">{formatFileSize(totalBytes)} jumlah · {entries.filter((entry) => entry.file.type.startsWith("image/")).length} imej</p>
-            </div>
-            <Button onClick={handleSend} disabled={busy || !selectedGroup} className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white">
-              {busy && stage === "sending" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
-              Hantar {entries.length} fail
-            </Button>
-          </div>
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-            {entries.map((entry, index) => (
-              <div key={entry.path + index} className="px-5 py-3 flex items-center gap-3">
-                {entry.file.type.startsWith("image/") ? <FileImage className="h-4 w-4 text-sky-600 shrink-0" /> : <File className="h-4 w-4 text-slate-400 shrink-0" />}
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-slate-800 truncate">{entry.path}</p>
-                  <p className="text-[11px] text-slate-500">{formatFileSize(entry.file.size)}</p>
+            {selectedGroup && (
+              <>
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">Destinasi Topic</span>
+                  <Select value={selectedTopic} onValueChange={setSelectedTopic} disabled={busy}>
+                    <SelectTrigger className="h-11 w-full rounded-lg bg-card text-sm">
+                      <SelectValue placeholder="Pilih Topic" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="general">General (tanpa Topic khusus)</SelectItem>
+                      {topics.map((topic) => (
+                        <SelectItem key={topic.messageThreadId} value={String(topic.messageThreadId)}>
+                          {topic.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+
+                <label className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/35 p-3">
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-foreground">
+                      Cipta Topic automatik mengikut nama folder
+                    </span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      Fail dalam subfolder dihantar ke Topic folder; fail akar ke General.
+                    </span>
+                  </span>
+                  <Switch
+                    checked={autoTopicsByFolder}
+                    onCheckedChange={setAutoTopicsByFolder}
+                    disabled={busy}
+                  />
+                </label>
+
+                <div className="space-y-2 border-t border-border pt-3">
+                  <span className="text-xs font-medium text-muted-foreground">Cipta Topic Baharu</span>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      value={topicName}
+                      onChange={(event) => setTopicName(event.target.value)}
+                      maxLength={128}
+                      placeholder="Nama Topic baharu..."
+                      disabled={busy}
+                      className="h-11 min-w-0 flex-1 text-sm"
+                    />
+                    <Button
+                      onClick={handleCreateTopic}
+                      disabled={busy || !topicName.trim()}
+                      variant="outline"
+                      className="min-h-[44px] shrink-0"
+                    >
+                      <Plus className="h-4 w-4" /> Cipta Topic
+                    </Button>
+                  </div>
                 </div>
-                {entry.file.size > 10 * 1024 * 1024 && <Badge variant="outline">Dokumen</Badge>}
+
+                <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                  Bot perlu menjadi admin dengan kebenaran mengurus topik. Topic yang dicipta disimpan secara lokal dalam pelayar ini.
+                </p>
+              </>
+            )}
+          </section>
+
+          {/* Active Transfer Progress + Optional Collapsible Snake Arcade */}
+          {busy && (
+            <section className="surface-card space-y-3 p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">
+                    {stage === "extracting" ? "Mengekstrak ZIP..." : "Menghantar ke Telegram..."}
+                  </p>
+                  <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {stage === "sending"
+                      ? `${sent} berjaya · ${failed.length} gagal · ${entries.length} jumlah`
+                      : "Memeriksa dan membaca kandungan arkib"}
+                  </p>
+                </div>
+                <span className="font-mono text-sm font-semibold text-primary tabular-nums">
+                  {progress}%
+                </span>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+              <Progress value={progress} className="h-2" />
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                  Berjalan dalam pelayar
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={arcadeOpen ? "default" : "outline"}
+                  onClick={() => setArcadeOpen((v) => !v)}
+                  className="min-h-[38px] text-xs"
+                >
+                  <Gamepad2 className="h-3.5 w-3.5" />
+                  {arcadeOpen ? "Tutup Snake Arcade" : "Main Snake Arcade"}
+                </Button>
+              </div>
+            </section>
+          )}
 
-      {busy && (
-        <section className="surface-card p-5 space-y-3">
-          <div className="flex justify-between items-center gap-2">
-            <div>
-              <p className="text-sm font-semibold text-slate-900">{stage === "extracting" ? "Mengekstrak ZIP..." : "Menghantar ke Telegram..."}</p>
-              <p className="text-xs text-slate-500">{stage === "sending" ? `${sent} berjaya · ${failed.length} gagal · ${entries.length} jumlah` : "Memeriksa dan membaca kandungan arkib"}</p>
-            </div>
-            <span className="text-sm font-semibold tabular-nums text-sky-700">{progress}%</span>
-          </div>
-          <Progress value={progress} className="h-2" />
-          <div className="flex items-center gap-2 text-xs text-slate-500"><ShieldCheck className="h-4 w-4 text-emerald-600" /> Proses berjalan dalam pelayar; Snake tidak mengawal atau menghentikan penghantaran.</div>
-        </section>
-      )}
+          <AnimatePresence>
+            {busy && arcadeOpen && (
+              <StudioPanelReveal key="zip-snake-drawer">
+                <SnakeArcade active={busy && arcadeOpen} />
+              </StudioPanelReveal>
+            )}
+          </AnimatePresence>
 
-      {busy && <SnakeArcade active={busy} />}
-
-      {logs.length > 0 && (
-        <section className="surface-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Log proses</h2>
-            {stage === "idle" && <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200"><CheckCircle2 className="h-3 w-3 mr-1" /> Selesai</Badge>}
-          </div>
-          <div className="max-h-48 overflow-y-auto space-y-1.5 font-mono text-[11px] text-slate-600">
-            {logs.map((line, index) => <p key={index} className="break-all">{line}</p>)}
-          </div>
-          {failed.length > 0 && <p className="text-xs text-rose-600">{failed.length} fail gagal dihantar. Semak log di atas.</p>}
-        </section>
-      )}
+          {/* Process Logs */}
+          {logs.length > 0 && (
+            <section className="surface-card space-y-2.5 p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-foreground">Log proses</h2>
+                {stage === "idle" && (
+                  <Badge
+                    variant="outline"
+                    className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  >
+                    <CheckCircle2 className="h-3 w-3" /> Selesai
+                  </Badge>
+                )}
+              </div>
+              <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-[11px] text-foreground/85 scrollbar-thin">
+                {logs.map((line, index) => (
+                  <motion.p
+                    key={index}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.14, ease: STUDIO_EASE }}
+                    className="break-all"
+                  >
+                    {line}
+                  </motion.p>
+                ))}
+              </div>
+              {failed.length > 0 && (
+                <p className="text-xs font-medium text-destructive">
+                  {failed.length} fail gagal dihantar. Semak log di atas.
+                </p>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

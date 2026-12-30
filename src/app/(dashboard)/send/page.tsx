@@ -18,6 +18,10 @@ import {
   Bot,
   FolderOpen,
   Film,
+  ArrowUp,
+  ArrowDown,
+  Eye,
+  Timer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,6 +123,11 @@ export default function SendPage() {
   const [activeJob, setActiveJob] = useState<SendJobItem | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [rateLimit, setRateLimit] = useState<{
+    target: string;
+    remainingSeconds: number;
+    totalSeconds: number;
+  } | null>(null);
   const cancelRef = useRef(false);
   const imagesRef = useRef<ImageItem[]>([]);
   const logEndRef = useRef<HTMLDivElement>(null);
@@ -140,7 +149,9 @@ export default function SendPage() {
       const initial: Record<string, string> = {};
       for (const groupId of Object.keys(savedTopics)) initial[groupId] = "general";
       setTopicSelections(initial);
-    } catch { setTopicSelections({}); }
+    } catch {
+      setTopicSelections({});
+    }
     folderInputRef.current?.setAttribute("webkitdirectory", "");
 
     const load = async () => {
@@ -179,7 +190,10 @@ export default function SendPage() {
     });
   }, [images, deferredImgSearch, selectedFolder]);
 
-  const folderOptions = useMemo(() => Array.from(new Set(images.map((image) => image.folderPath).filter((path): path is string => Boolean(path)))).sort(), [images]);
+  const folderOptions = useMemo(
+    () => Array.from(new Set(images.map((image) => image.folderPath).filter((path): path is string => Boolean(path)))).sort(),
+    [images]
+  );
 
   const filteredGroups = useMemo(() => {
     const q = deferredGrpSearch.trim().toLowerCase();
@@ -204,6 +218,29 @@ export default function SendPage() {
     .map((id) => imagesById.get(id))
     .filter((image): image is ImageItem => Boolean(image));
   const totalHits = selectedImages.length * selectedGroups.length;
+
+  /** Pre-flight album chunking preview (per target group). */
+  const chunkPreview = useMemo(() => {
+    if (!orderedImages.length) return [];
+    const compatible = orderedImages.filter(
+      (img) => img.mimeType === "image/jpeg" || img.mimeType === "image/png" || img.mimeType === "video/mp4"
+    );
+    const nonAlbum = orderedImages.length - compatible.length;
+    const chunks: Array<{ label: string; count: number; kind: "album" | "single" }> = [];
+    if (sendAsAlbum && compatible.length > 1) {
+      const size = Math.min(Math.max(2, albumSize), 10);
+      let albumIdx = 1;
+      for (let i = 0; i < compatible.length; i += size) {
+        const count = Math.min(size, compatible.length - i);
+        if (count === 1) chunks.push({ label: "Individu", count: 1, kind: "single" });
+        else chunks.push({ label: `Album ${albumIdx++}`, count, kind: "album" });
+      }
+      if (nonAlbum > 0) chunks.push({ label: "Dokumen/GIF", count: nonAlbum, kind: "single" });
+    } else {
+      chunks.push({ label: "Individu", count: orderedImages.length, kind: "single" });
+    }
+    return chunks;
+  }, [orderedImages, sendAsAlbum, albumSize]);
 
   const moveSelectedImage = (id: string, offset: number) => {
     setSelectedImages((current) => {
@@ -280,17 +317,24 @@ export default function SendPage() {
       delayMs: 0,
       caption: caption.trim() || null,
       watermark: { enabled: watermarkEnabled, mode: watermarkMode, text: watermarkText, position: watermarkPosition, opacity: watermarkOpacity },
-      topicByGroup: Object.fromEntries(pickedGroups.map((group) => [group.id, topicSelections[group.id] && topicSelections[group.id] !== "general" ? Number(topicSelections[group.id]) : null])),
+      topicByGroup: Object.fromEntries(
+        pickedGroups.map((group) => [
+          group.id,
+          topicSelections[group.id] && topicSelections[group.id] !== "general"
+            ? Number(topicSelections[group.id])
+            : null,
+        ])
+      ),
     });
 
     cancelRef.current = false;
     setCancelRequested(false);
+    setRateLimit(null);
     setActiveJob(job);
     setLogs([]);
     setSending(true);
     setProgressOpen(true);
 
-    // Coalesce fast job/progress snapshots so each frame renders once.
     let pendingJob: SendJobItem | null = null;
     let pendingLogs: LogEntry[] = [];
     const uiFlusher = createRafBatcher<void>(() => {
@@ -309,6 +353,7 @@ export default function SendPage() {
     try {
       const done = await executeSendJob(job, token, {
         shouldCancel: () => cancelRef.current,
+        onRateLimit: (info) => setRateLimit(info),
         onUpdate: (updated, logLine) => {
           pendingJob = updated;
           if (logLine) pendingLogs.push(logLine);
@@ -325,98 +370,180 @@ export default function SendPage() {
       }
     } finally {
       uiFlusher.flush();
+      setRateLimit(null);
       setSending(false);
       setCancelRequested(false);
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 via-white to-indigo-50 px-5 py-5 sm:px-6 sm:py-6 shadow-sm">
-        <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-sky-200/30 blur-2xl" />
-        <div className="relative flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700"><Send className="h-3 w-3" /> Telegram Publisher</div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">
-            Hantar ke Group
-          </h1>
-          <p className="text-sm text-slate-600 mt-1 max-w-xl">
-            Pilih media, tentukan group sasaran dan pantau setiap batch penghantaran dalam satu tempat.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-medium text-slate-600"><span className="rounded-full border border-white bg-white/80 px-2.5 py-1">{images.length} media tersedia</span><span className="rounded-full border border-white bg-white/80 px-2.5 py-1">{groups.length} group aktif</span><span className="rounded-full border border-white bg-white/80 px-2.5 py-1">Album sehingga 10 media</span></div>
-          <Button type="button" variant="outline" className="mt-3 h-11 rounded-xl lg:hidden bg-white/90" onClick={() => setMobilePreviewOpen(true)}>Pratonton</Button>
-        </div>
-        <div className="relative grid grid-cols-2 gap-2 sm:min-w-52"><div className="rounded-xl border border-white bg-white/80 p-3 shadow-sm"><p className="text-[10px] font-medium text-slate-500">Dipilih</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{selectedImages.length}</p><p className="text-[10px] text-slate-500">media</p></div><div className="rounded-xl border border-white bg-white/80 p-3 shadow-sm"><p className="text-[10px] font-medium text-slate-500">Sasaran</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{selectedGroups.length}</p><p className="text-[10px] text-slate-500">group</p></div><div className="col-span-2 rounded-xl border border-sky-100 bg-sky-600 px-3 py-2.5 text-white shadow-sm"><div className="flex items-center justify-between"><span className="text-xs text-sky-100">Jumlah penghantaran</span><span className="text-lg font-bold tabular-nums">{totalHits}</span></div></div></div>
-        </div>
+  const renderPreviewBubble = () => (
+    <div className="rounded-lg border border-border bg-muted/50 p-3">
+      <div className="ml-auto max-w-[94%] rounded-xl rounded-br-sm border border-primary/25 bg-accent p-2.5 text-xs text-foreground">
+        {orderedImages.length > 0 && (
+          <div className="mb-2 grid grid-cols-2 gap-1">
+            {orderedImages.slice(0, albumSize).map((image) => {
+              const isVideo = image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName);
+              return (
+                <div key={image.id} className="relative aspect-square overflow-hidden rounded-md bg-muted">
+                  {isVideo ? (
+                    <>
+                      <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                      <Film className="absolute inset-0 m-auto h-5 w-5 text-white drop-shadow" />
+                    </>
+                  ) : (
+                    <img src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                  )}
+                  {watermarkEnabled && !isVideo && (
+                    <span
+                      className={cn(
+                        "pointer-events-none absolute rounded bg-black/55 px-1 py-0.5 font-mono text-[8px] text-white/90",
+                        watermarkPosition === "center"
+                          ? "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+                          : watermarkPosition === "bottom-left"
+                          ? "bottom-1 left-1"
+                          : "bottom-1 right-1"
+                      )}
+                      style={{ opacity: watermarkOpacity }}
+                    >
+                      {watermarkMode === "logo" ? "TS" : watermarkText || "@wm"}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div
+          className="whitespace-pre-wrap break-words"
+          dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }}
+        />
+        <p className="mt-1 text-right font-mono text-[9px] text-muted-foreground">✓✓</p>
       </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-5 pb-20 lg:pb-0">
+      {/* Crisp Studio Header + Pre-flight Strip */}
+      <header className="flex flex-col justify-between gap-4 border-b border-border pb-5 lg:flex-row lg:items-end">
+        <div>
+          <span className="studio-eyebrow">04 · Telegram Publisher</span>
+          <h1 className="mt-1.5">Hantar ke Group</h1>
+          <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+            Pilih media, tentukan group/topic sasaran dan pantau penghantaran secara masa nyata.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5 font-mono text-[10.5px] text-muted-foreground">
+            <span className="rounded border border-border bg-card px-2 py-0.5 tabular-nums">{images.length} media</span>
+            <span className="rounded border border-border bg-card px-2 py-0.5 tabular-nums">{groups.length} group aktif</span>
+            <span className="rounded border border-border bg-card px-2 py-0.5">Maks 10 / album</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-3 min-h-[44px] lg:hidden"
+            onClick={() => setMobilePreviewOpen(true)}
+          >
+            <Eye className="h-4 w-4" />
+            Pratonton
+          </Button>
+        </div>
+
+        <div className="grid shrink-0 grid-cols-3 gap-2 sm:min-w-[300px]">
+          <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+            <p className="text-[10.5px] font-medium text-muted-foreground">Dipilih</p>
+            <p className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">{selectedImages.length}</p>
+          </div>
+          <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+            <p className="text-[10.5px] font-medium text-muted-foreground">Sasaran</p>
+            <p className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">{selectedGroups.length}</p>
+          </div>
+          <div className="rounded-lg border border-primary/35 bg-accent px-3 py-2.5">
+            <p className="text-[10.5px] font-medium text-accent-foreground/80">Hantaran</p>
+            <p className="mt-0.5 font-mono text-lg font-semibold text-accent-foreground tabular-nums">{totalHits}</p>
+          </div>
+        </div>
+      </header>
 
       {!hasToken && (
-        <div className="surface-card p-4 border-amber-200 bg-amber-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 text-amber-900">
-            <Bot className="h-5 w-5 text-amber-600 shrink-0" />
+        <div className="surface-card flex flex-col justify-between gap-3 border-amber-500/35 bg-amber-500/[0.08] p-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3 text-amber-800 dark:text-amber-200">
+            <Bot className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="text-sm font-medium">
               Bot token anda belum ditetapkan. Tambah token anda sendiri di Settings sebelum menghantar.
             </p>
           </div>
-          <Button asChild size="sm" variant="outline" className="rounded-xl bg-white border-amber-300 text-amber-900 hover:bg-amber-100 shrink-0">
+          <Button asChild size="sm" variant="outline" className="min-h-[40px] shrink-0 border-amber-500/40">
             <Link href="/settings">Buka Settings</Link>
           </Button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left: Images & Groups */}
-        <div className="lg:col-span-8 space-y-5">
-          {/* Select Images */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left: Media & Groups Selection */}
+        <div className="space-y-5 lg:col-span-8">
+          {/* 1. Select Media */}
           <section className="surface-card overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <ImageIcon className="h-4 w-4 text-sky-600" />
-                <h2 className="text-sm font-semibold text-slate-900">
-                  1. Pilih Media
-                </h2>
-                <Badge variant="outline" className="text-[11px] tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-4 w-4 text-primary" />
+                <h2 className="text-sm font-semibold text-foreground">1. Pilih Media</h2>
+                <Badge variant="outline" className="font-mono text-[10.5px] tabular-nums">
                   {selectedImages.length}/{images.length}
                 </Badge>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Input ref={folderInputRef} type="file" multiple className="hidden" onChange={async (event) => {
-                  const files = Array.from(event.target.files || []);
-                  event.target.value = "";
-                  if (!files.length) return;
-                  const supported = files.filter((file) =>
-                    file.type.startsWith("image/") || file.type === "video/mp4" || /\.mp4$/i.test(file.name)
-                  );
-                  if (!supported.length) { toast.error("Folder ini tiada gambar atau video MP4 yang disokong."); return; }
-                  try {
-                    await addImageFiles(supported);
-                    const records = await getAllImageRecords();
-                    revokeImageItems(imagesRef.current);
-                    const mapped = records.map(toImageItem);
-                    imagesRef.current = mapped;
-                    setImages(mapped);
-                    setSelectedFolder("all");
-                    toast.success(supported.length + " imej daripada folder berjaya ditambah ke Gallery.");
-                  } catch (error) {
-                    toast.error(error instanceof Error ? error.message : "Gagal membaca folder.");
-                  }
-                }} />
-                <Button size="sm" variant="outline" className="h-8 rounded-lg text-xs" onClick={() => folderInputRef.current?.click()} disabled={sending}>
-                  <FolderOpen className="h-3.5 w-3.5 mr-1.5" /> Pilih Folder
+                <Input
+                  ref={folderInputRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={async (event) => {
+                    const files = Array.from(event.target.files || []);
+                    event.target.value = "";
+                    if (!files.length) return;
+                    const supported = files.filter((file) =>
+                      file.type.startsWith("image/") || file.type === "video/mp4" || /\.mp4$/i.test(file.name)
+                    );
+                    if (!supported.length) {
+                      toast.error("Folder ini tiada gambar atau video MP4 yang disokong.");
+                      return;
+                    }
+                    try {
+                      await addImageFiles(supported);
+                      const records = await getAllImageRecords();
+                      revokeImageItems(imagesRef.current);
+                      const mapped = records.map(toImageItem);
+                      imagesRef.current = mapped;
+                      setImages(mapped);
+                      setSelectedFolder("all");
+                      toast.success(supported.length + " imej daripada folder berjaya ditambah ke Gallery.");
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Gagal membaca folder.");
+                    }
+                  }}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="min-h-[38px] text-xs"
+                  onClick={() => folderInputRef.current?.click()}
+                  disabled={sending}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" /> Pilih Folder
                 </Button>
                 <div className="relative">
-                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Cari gambar..."
                     value={imgSearch}
                     onChange={(e) => setImgSearch(e.target.value)}
-                    className="h-8 pl-8 w-36 sm:w-44 text-xs rounded-lg bg-slate-50"
+                    className="h-9 w-36 bg-muted/40 pl-8 text-xs sm:w-44"
                   />
                 </div>
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-8 text-xs rounded-lg text-sky-600"
+                  className="min-h-[38px] text-xs text-primary"
                   onClick={() =>
                     setSelectedImages(
                       selectedImages.length === filteredImages.length
@@ -432,42 +559,56 @@ export default function SendPage() {
               </div>
             </div>
 
-            <div className="px-4 pt-3">
-              <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-slate-500">Tapis mengikut folder</span>
-                <Select value={selectedFolder} onValueChange={(nextFolder) => {
-                  setSelectedFolder(nextFolder);
-                  if (nextFolder !== "all") {
-                    setSelectedImages(images.filter((image) => {
-                      const folder = image.folderPath || "";
-                      return folder === nextFolder || folder.startsWith(nextFolder + "/");
-                    }).map((image) => image.id));
-                  }
-                }}>
-                  <SelectTrigger className="w-full h-9 rounded-xl bg-white text-xs"><SelectValue placeholder="Pilih folder" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua folder</SelectItem>
-                    {folderOptions.map((folder) => <SelectItem key={folder} value={folder}>{folder}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </label>
-            </div>
+            {folderOptions.length > 0 && (
+              <div className="border-b border-border/60 px-4 py-2.5">
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-medium text-muted-foreground">Tapis mengikut folder</span>
+                  <Select
+                    value={selectedFolder}
+                    onValueChange={(nextFolder) => {
+                      setSelectedFolder(nextFolder);
+                      if (nextFolder !== "all") {
+                        setSelectedImages(
+                          images
+                            .filter((image) => {
+                              const folder = image.folderPath || "";
+                              return folder === nextFolder || folder.startsWith(nextFolder + "/");
+                            })
+                            .map((image) => image.id)
+                        );
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="h-10 w-full rounded-lg bg-card text-xs">
+                      <SelectValue placeholder="Pilih folder" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua folder</SelectItem>
+                      {folderOptions.map((folder) => (
+                        <SelectItem key={folder} value={folder}>{folder}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              </div>
+            )}
+
             <div className="p-4">
               {loading ? (
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2.5" aria-busy="true" aria-label="Memuatkan media">
+                <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6" aria-busy="true" aria-label="Memuatkan media">
                   {Array.from({ length: 12 }).map((_, index) => (
-                    <div key={index} className="skeleton-shimmer aspect-square rounded-xl bg-muted" />
+                    <div key={index} className="skeleton-shimmer aspect-square rounded-lg bg-muted" />
                   ))}
                 </div>
               ) : filteredImages.length === 0 ? (
                 <div className="py-10 text-center">
-                  <p className="text-sm text-slate-500">Tiada gambar tersedia.</p>
-                  <Button asChild size="sm" variant="outline" className="mt-3 rounded-xl">
+                  <p className="text-sm text-muted-foreground">Tiada gambar tersedia.</p>
+                  <Button asChild size="sm" variant="outline" className="mt-3 min-h-[40px]">
                     <Link href="/upload">Muat Naik Gambar</Link>
                   </Button>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2.5 max-h-72 overflow-y-auto scrollbar-thin pr-1">
+                <div className="grid max-h-80 grid-cols-3 gap-2.5 overflow-y-auto pr-1 scrollbar-thin sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6">
                   {filteredImages.map((img) => {
                     const active = selectedImageSet.has(img.id);
                     const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
@@ -478,41 +619,39 @@ export default function SendPage() {
                         type="button"
                         onClick={() => toggleImage(img.id)}
                         className={cn(
-                          "relative aspect-square rounded-xl overflow-hidden border-2 transition-[border-color,box-shadow,transform] text-left group animate-card-in active:scale-[0.97]",
-                          active
-                            ? "border-sky-500 ring-2 ring-sky-200"
-                            : "border-transparent hover:border-slate-300"
+                          "group relative aspect-square overflow-hidden rounded-lg border-2 bg-muted text-left transition-[border-color,transform] active:scale-[0.97]",
+                          active ? "border-primary ring-2 ring-primary/25" : "border-transparent hover:border-border"
                         )}
                       >
                         {showPoster ? (
-                          <div className="relative h-full w-full bg-slate-950">
+                          <div className="relative h-full w-full bg-[#0b0f15]">
                             <img src={img.thumbnailUrl} alt={img.fileName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                            <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                              <span className="rounded-full bg-black/60 p-2 text-white"><Film className="h-5 w-5" /></span>
+                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                              <span className="rounded-full bg-black/60 p-1.5 text-white"><Film className="h-4 w-4" /></span>
                             </span>
                           </div>
                         ) : isVideo ? (
-                          <div className="relative h-full w-full bg-slate-950">
+                          <div className="relative h-full w-full bg-[#0b0f15]">
                             <video src={img.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-label={`Pratonton ${img.fileName}`} />
-                            <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                              <span className="rounded-full bg-black/60 p-2 text-white"><Film className="h-5 w-5" /></span>
+                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                              <span className="rounded-full bg-black/60 p-1.5 text-white"><Film className="h-4 w-4" /></span>
                             </span>
                           </div>
                         ) : (
-                          <img src={img.thumbnailUrl} alt={img.fileName} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                          <img src={img.thumbnailUrl} alt={img.fileName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                         )}
                         <div
                           className={cn(
-                            "absolute top-1.5 right-1.5 h-5 w-5 rounded-full flex items-center justify-center transition-all",
+                            "absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-md border transition-colors",
                             active
-                              ? "bg-sky-600 text-white"
-                              : "bg-white/85 text-transparent border border-slate-300"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-white/75 bg-black/35 text-transparent"
                           )}
                         >
                           <Check className="h-3 w-3" />
                         </div>
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1.5 py-1">
-                          <p className="text-[10px] text-white truncate">
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-1.5 py-1">
+                          <p className="truncate font-mono text-[9.5px] text-white tabular-nums">
                             {formatFileSize(img.fileSize)}
                           </p>
                         </div>
@@ -524,77 +663,105 @@ export default function SendPage() {
             </div>
           </section>
 
+          {/* Album Ordering */}
           {orderedImages.length > 0 && (
-            <section className="surface-card p-4 space-y-3">
+            <section className="surface-card space-y-3 p-4">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Turutan Album</h2>
-                <p className="text-xs text-slate-500">Gambar pertama menjadi kulit hadapan dan menerima kapsyen utama. Seret untuk menyusun atau gunakan anak panah.</p>
+                <h2 className="text-sm font-semibold text-foreground">Turutan Album</h2>
+                <p className="text-xs text-muted-foreground">
+                  Item pertama menjadi kulit hadapan dan menerima kapsyen utama. Seret atau gunakan anak panah.
+                </p>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {orderedImages.map((image, index) => (
-                  <div key={image.id} draggable onDragStart={() => setDraggedImageId(image.id)} onDragOver={(event) => event.preventDefault()} onDrop={() => {
-                    if (!draggedImageId || draggedImageId === image.id) return;
-                    setSelectedImages((current) => {
-                      const next = [...current];
-                      const from = next.indexOf(draggedImageId);
-                      const to = next.indexOf(image.id);
-                      if (from < 0 || to < 0) return current;
-                      next.splice(to, 0, ...next.splice(from, 1));
-                      return next;
-                    });
-                    setDraggedImageId(null);
-                  }} className="animate-card-in flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
-                    <Badge className="bg-sky-600 text-white">{index + 1}</Badge>
-                    {image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName) ? (
-                      image.hasThumbnail ? (
-                        <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md bg-slate-950">
+                  <div
+                    key={image.id}
+                    draggable
+                    onDragStart={() => setDraggedImageId(image.id)}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={() => {
+                      if (!draggedImageId || draggedImageId === image.id) return;
+                      setSelectedImages((current) => {
+                        const next = [...current];
+                        const from = next.indexOf(draggedImageId);
+                        const to = next.indexOf(image.id);
+                        if (from < 0 || to < 0) return current;
+                        next.splice(to, 0, ...next.splice(from, 1));
+                        return next;
+                      });
+                      setDraggedImageId(null);
+                    }}
+                    className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/30 p-2"
+                  >
+                    <Badge className="font-mono tabular-nums">{index + 1}</Badge>
+                    <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded bg-muted">
+                      {image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName) ? (
+                        image.hasThumbnail ? (
                           <img src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                          <Film className="absolute inset-0 m-auto h-4 w-4 text-white drop-shadow" />
-                        </div>
-                      ) : (
-                        <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md bg-slate-950">
+                        ) : (
                           <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                          <Film className="absolute inset-0 m-auto h-4 w-4 text-white drop-shadow" />
-                        </div>
-                      )
-                    ) : (
-                      <img src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="h-9 w-9 rounded-md object-cover" />
-                    )}
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">{image.fileName}</span>
-                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === 0} onClick={() => moveSelectedImage(image.id, -1)} aria-label="Alih ke atas">↑</Button>
-                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={index === orderedImages.length - 1} onClick={() => moveSelectedImage(image.id, 1)} aria-label="Alih ke bawah">↓</Button>
+                        )
+                      ) : (
+                        <img src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      )}
+                    </div>
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                      {image.fileName}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-9 w-9 sm:h-8 sm:w-8"
+                        disabled={index === 0}
+                        onClick={() => moveSelectedImage(image.id, -1)}
+                        aria-label="Alih ke atas"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-9 w-9 sm:h-8 sm:w-8"
+                        disabled={index === orderedImages.length - 1}
+                        onClick={() => moveSelectedImage(image.id, 1)}
+                        aria-label="Alih ke bawah"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
             </section>
           )}
 
-          {/* Select Groups */}
+          {/* 2. Select Groups */}
           <section className="surface-card overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Users className="h-4 w-4 text-emerald-600" />
-                <h2 className="text-sm font-semibold text-slate-900">
-                  2. Pilih Group Sasaran
-                </h2>
-                <Badge variant="outline" className="text-[11px] tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <h2 className="text-sm font-semibold text-foreground">2. Pilih Group Sasaran</h2>
+                <Badge variant="outline" className="font-mono text-[10.5px] tabular-nums">
                   {selectedGroups.length}/{groups.length}
                 </Badge>
               </div>
               <div className="flex items-center gap-2">
                 <div className="relative">
-                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Cari group..."
                     value={grpSearch}
                     onChange={(e) => setGrpSearch(e.target.value)}
-                    className="h-8 pl-8 w-36 sm:w-44 text-xs rounded-lg bg-slate-50"
+                    className="h-9 w-36 bg-muted/40 pl-8 text-xs sm:w-44"
                   />
                 </div>
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-8 text-xs rounded-lg text-sky-600"
+                  className="min-h-[38px] text-xs text-primary"
                   onClick={() =>
                     setSelectedGroups(
                       selectedGroups.length === filteredGroups.length
@@ -613,13 +780,13 @@ export default function SendPage() {
             <div className="p-4">
               {filteredGroups.length === 0 ? (
                 <div className="py-10 text-center">
-                  <p className="text-sm text-slate-500">Tiada group aktif ditemui.</p>
-                  <Button asChild size="sm" variant="outline" className="mt-3 rounded-xl">
+                  <p className="text-sm text-muted-foreground">Tiada group aktif ditemui.</p>
+                  <Button asChild size="sm" variant="outline" className="mt-3 min-h-[40px]">
                     <Link href="/groups">Urus Group</Link>
                   </Button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto scrollbar-thin pr-1">
+                <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 scrollbar-thin sm:grid-cols-2">
                   {filteredGroups.map((g) => {
                     const active = selectedGroupSet.has(g.id);
                     return (
@@ -628,31 +795,27 @@ export default function SendPage() {
                         type="button"
                         onClick={() => toggleGroup(g.id)}
                         className={cn(
-                          "animate-card-in flex items-center gap-3 p-3 rounded-xl border text-left transition-[border-color,background-color,transform] active:scale-[0.98]",
+                          "flex min-h-[56px] items-center gap-3 rounded-lg border p-3 text-left transition-colors active:scale-[0.99]",
                           active
-                            ? "border-sky-500 bg-sky-50/70"
-                            : "border-slate-200/80 hover:bg-slate-50"
+                            ? "border-primary/60 bg-accent"
+                            : "border-border bg-card hover:bg-muted/45"
                         )}
                       >
                         <div
                           className={cn(
-                            "h-5 w-5 rounded-md border flex items-center justify-center shrink-0",
+                            "flex h-5 w-5 shrink-0 items-center justify-center rounded border",
                             active
-                              ? "bg-sky-600 border-sky-600 text-white"
-                              : "bg-white border-slate-300 text-transparent"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-transparent"
                           )}
                         >
                           <Check className="h-3 w-3" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-slate-900 truncate">
-                            {g.title}
-                          </p>
-                          <p className="text-[11px] font-mono text-slate-500 truncate">
-                            {g.chatId}
-                          </p>
+                          <p className="truncate text-sm font-medium text-foreground">{g.title}</p>
+                          <p className="truncate font-mono text-[10.5px] text-muted-foreground">{g.chatId}</p>
                         </div>
-                        <Badge variant="outline" className="text-[10px] capitalize shrink-0">
+                        <Badge variant="outline" className="shrink-0 text-[10px] capitalize">
                           {g.type}
                         </Badge>
                       </button>
@@ -664,14 +827,12 @@ export default function SendPage() {
           </section>
         </div>
 
-        {/* Right: Send Configuration */}
-        <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
-          <section className="surface-card p-5 space-y-5">
+        {/* Right: Send Configuration & Pre-flight Summary */}
+        <aside className="space-y-4 lg:sticky lg:top-[76px] lg:col-span-4">
+          <section className="surface-card space-y-4 p-4 sm:p-5">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                3. Tetapan Penghantaran
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <h2 className="text-sm font-semibold text-foreground">3. Tetapan Penghantaran</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 Sesuaikan mod album, topik dan kapsyen.
               </p>
             </div>
@@ -679,36 +840,55 @@ export default function SendPage() {
             {selectedGroups.length > 0 && (
               <div className="space-y-2">
                 <div>
-                  <p className="text-xs font-semibold text-slate-800">Topic Telegram</p>
-                  <p className="text-[11px] text-slate-500">Pilih destinasi Topic bagi setiap group. Topic yang dicipta melalui ZIP Studio muncul di sini.</p>
+                  <p className="text-xs font-semibold text-foreground">Topic Telegram</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Pilih destinasi Topic bagi setiap group.
+                  </p>
                 </div>
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {groups.filter((group) => selectedGroups.includes(group.id)).map((group) => (
-                    <label key={group.id} className="block space-y-1 rounded-lg border border-slate-200 p-2.5">
-                      <span className="text-[11px] font-medium text-slate-700 truncate block">{group.title}</span>
-                      <Select value={topicSelections[group.id] || "general"} onValueChange={(value) => setTopicSelections((current) => ({ ...current, [group.id]: value }))}>
-                        <SelectTrigger className="w-full h-9 rounded-xl bg-white text-xs"><SelectValue placeholder="Pilih Topic" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="general">General (lalai)</SelectItem>
-                          {(topicRegistry[group.id] || []).map((topic) => <SelectItem key={topic.messageThreadId} value={String(topic.messageThreadId)}>{topic.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </label>
-                  ))}
+                <div className="max-h-48 space-y-2 overflow-y-auto scrollbar-thin">
+                  {groups
+                    .filter((group) => selectedGroups.includes(group.id))
+                    .map((group) => (
+                      <label key={group.id} className="block space-y-1 rounded-lg border border-border bg-muted/30 p-2.5">
+                        <span className="block truncate text-[11px] font-medium text-foreground">
+                          {group.title}
+                        </span>
+                        <Select
+                          value={topicSelections[group.id] || "general"}
+                          onValueChange={(value) =>
+                            setTopicSelections((current) => ({ ...current, [group.id]: value }))
+                          }
+                        >
+                          <SelectTrigger className="h-10 w-full rounded-lg bg-card text-xs">
+                            <SelectValue placeholder="Pilih Topic" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="general">General (lalai)</SelectItem>
+                            {(topicRegistry[group.id] || []).map((topic) => (
+                              <SelectItem key={topic.messageThreadId} value={String(topic.messageThreadId)}>
+                                {topic.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </label>
+                    ))}
                 </div>
               </div>
             )}
 
-            <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/35 p-3">
               <div className="flex items-center gap-2.5">
-                <Layers className="h-4 w-4 text-sky-600" />
+                <Layers className="h-4 w-4 shrink-0 text-primary" />
                 <div>
-                  <p className="text-sm font-medium text-slate-900">Mod Album</p>
-                  <p className="text-[11px] text-slate-500">Gabung hingga 10 gambar</p>
+                  <p className="text-sm font-medium text-foreground">Mod Album</p>
+                  <p className="text-[11px] text-muted-foreground">Gabung hingga 10 gambar</p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className={cn("text-[11px] font-semibold", sendAsAlbum ? "text-sky-700" : "text-slate-500")}>{sendAsAlbum ? "Aktif" : "Tidak aktif"}</span>
+                <span className={cn("font-mono text-[11px] font-medium", sendAsAlbum ? "text-primary" : "text-muted-foreground")}>
+                  {sendAsAlbum ? "Aktif" : "Mati"}
+                </span>
                 <Switch checked={sendAsAlbum} onCheckedChange={setSendAsAlbum} aria-label="Mod Album" />
               </div>
             </div>
@@ -716,102 +896,173 @@ export default function SendPage() {
             {sendAsAlbum && (
               <div className="space-y-2">
                 <div className="flex justify-between text-xs">
-                  <span className="font-medium text-slate-700">Saiz setiap album</span>
-                  <span className="font-semibold text-sky-700 tabular-nums">{albumSize} gambar</span>
+                  <span className="font-medium text-foreground">Saiz setiap album</span>
+                  <span className="font-mono font-semibold text-primary tabular-nums">{albumSize} gambar</span>
                 </div>
-                <Slider
-                  min={2}
-                  max={10}
-                  step={1}
-                  value={[albumSize]}
-                  onValueChange={([v]) => setAlbumSize(v)}
-                />
+                <Slider min={2} max={10} step={1} value={[albumSize]} onValueChange={([v]) => setAlbumSize(v)} />
+              </div>
+            )}
+
+            {/* Album Chunking Preview */}
+            {chunkPreview.length > 0 && (
+              <div className="space-y-1.5 rounded-lg border border-border bg-muted/30 p-3">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                  Pratonton Pembahagian Batch
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {chunkPreview.map((chunk, i) => (
+                    <span
+                      key={i}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10.5px] tabular-nums",
+                        chunk.kind === "album"
+                          ? "border-primary/30 bg-accent text-accent-foreground"
+                          : "border-border bg-card text-muted-foreground"
+                      )}
+                    >
+                      {chunk.label} ({chunk.count})
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
 
             <div className="space-y-2">
-              <label className="text-xs font-medium text-slate-700">Kapsyen (HTML Telegram)</label>
-              <Textarea rows={4} placeholder="Contoh: <b>Promosi Hari Ini!</b>" value={caption} onChange={(event) => setCaption(event.target.value)} className="rounded-xl text-sm resize-none" />
+              <label className="text-xs font-medium text-foreground">Kapsyen (HTML Telegram)</label>
+              <Textarea
+                rows={3}
+                placeholder="Contoh: <b>Promosi Hari Ini!</b>"
+                value={caption}
+                onChange={(event) => setCaption(event.target.value)}
+                className="resize-none text-sm"
+              />
               <div className="flex flex-wrap gap-1.5">
                 {["{filename}", "{index}", "{date}"].map((variable) => (
-                  <Button key={variable} type="button" size="sm" variant="outline" className="h-7 rounded-lg px-2 text-[11px]" onClick={() => setCaption((current) => current + variable)}>{variable}</Button>
+                  <Button
+                    key={variable}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 px-2 font-mono text-[11px]"
+                    onClick={() => setCaption((current) => current + variable)}
+                  >
+                    {variable}
+                  </Button>
                 ))}
               </div>
               <div className="flex gap-2">
-                <Input value={presetName} onChange={(event) => setPresetName(event.target.value)} placeholder="Nama templat" className="h-9 min-w-0 rounded-lg text-xs" />
-                <Button type="button" size="sm" variant="outline" className="rounded-lg" onClick={saveCaptionPreset}>Simpan</Button>
+                <Input
+                  value={presetName}
+                  onChange={(event) => setPresetName(event.target.value)}
+                  placeholder="Nama templat"
+                  className="h-9 min-w-0 text-xs"
+                />
+                <Button type="button" size="sm" variant="outline" className="h-9 shrink-0" onClick={saveCaptionPreset}>
+                  Simpan
+                </Button>
               </div>
-              {captionPresets.length > 0 && <div className="flex flex-wrap gap-1.5">{captionPresets.map((preset) => <span key={preset.id} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px]"><button type="button" onClick={() => setCaption(preset.caption)}>{preset.name}</button><button type="button" aria-label={`Padam ${preset.name}`} onClick={() => persistPresets(captionPresets.filter((item) => item.id !== preset.id))} className="text-rose-600">×</button></span>)}</div>}
-            </div>
-            <section className="rounded-xl border border-slate-200 p-3 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div><p className="text-xs font-semibold text-slate-800">Tera Air (Watermark)</p><p className="text-[11px] text-slate-500">Diterapkan pada salinan semasa penghantaran sahaja.</p></div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className={cn("text-[11px] font-semibold", watermarkEnabled ? "text-sky-700" : "text-slate-500")}>{watermarkEnabled ? "Aktif" : "Tidak aktif"}</span>
-                  <Switch checked={watermarkEnabled} onCheckedChange={setWatermarkEnabled} aria-label="Tera Air (Watermark)" />
+              {captionPresets.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {captionPresets.map((preset) => (
+                    <span
+                      key={preset.id}
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px]"
+                    >
+                      <button type="button" className="hover:text-primary" onClick={() => setCaption(preset.caption)}>
+                        {preset.name}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Padam ${preset.name}`}
+                        onClick={() => persistPresets(captionPresets.filter((item) => item.id !== preset.id))}
+                        className="ml-0.5 text-destructive hover:opacity-80"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
                 </div>
+              )}
+            </div>
+
+            <section className="space-y-3 rounded-lg border border-border bg-muted/25 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-foreground">Tera Air (Watermark)</p>
+                  <p className="text-[11px] text-muted-foreground">Diterapkan pada salinan semasa penghantaran sahaja.</p>
+                </div>
+                <Switch checked={watermarkEnabled} onCheckedChange={setWatermarkEnabled} aria-label="Tera Air (Watermark)" />
               </div>
-              {watermarkEnabled && <>
-                <Select value={watermarkMode} onValueChange={(value) => setWatermarkMode(value as "text" | "logo")}>
-                  <SelectTrigger className="h-9 rounded-lg text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="text">Teks</SelectItem><SelectItem value="logo">Logo Lut Sinar (/brand/tsend-logo-watermark.svg)</SelectItem></SelectContent>
-                </Select>
-                {watermarkMode === "text" && <Input value={watermarkText} onChange={(event) => setWatermarkText(event.target.value)} maxLength={80} placeholder="@username" className="h-9 rounded-lg text-xs" />}
-                <Select value={watermarkPosition} onValueChange={(value) => setWatermarkPosition(value as WatermarkSettings["position"])}>
-                  <SelectTrigger className="h-9 rounded-lg text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="bottom-right">Bawah Kanan</SelectItem><SelectItem value="bottom-left">Bawah Kiri</SelectItem><SelectItem value="center">Tengah</SelectItem></SelectContent>
-                </Select>
-                <div><div className="mb-1 flex justify-between text-[11px] text-slate-500"><span>Kelegapan</span><span>{Math.round(watermarkOpacity * 100)}%</span></div><Slider min={10} max={100} step={5} value={[Math.round(watermarkOpacity * 100)]} onValueChange={([value]) => setWatermarkOpacity(value / 100)} /></div>
-              </>}
-            </section>
-            <section className="hidden lg:block rounded-xl border border-slate-200 bg-[#F4F6F9] p-3 space-y-2">
-              <p className="text-[11px] font-semibold text-slate-600">Pratonton Telegram</p>
-              <div className="ml-auto max-w-[92%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800 shadow-sm">
-                {orderedImages.length > 0 && <div className="grid grid-cols-2 gap-1 mb-2">{orderedImages.slice(0, albumSize).map((image) => {
-                  const isVideo = image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName);
-                  return isVideo ? (
-                    <div key={image.id} className="relative aspect-square overflow-hidden rounded-lg bg-slate-950">
-                      <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                      <Film className="absolute inset-0 m-auto h-6 w-6 text-white drop-shadow" />
+              {watermarkEnabled && (
+                <>
+                  <Select value={watermarkMode} onValueChange={(value) => setWatermarkMode(value as "text" | "logo")}>
+                    <SelectTrigger className="h-9 rounded-lg bg-card text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="text">Teks</SelectItem>
+                      <SelectItem value="logo">Logo Lut Sinar (/brand/tsend-logo-watermark.svg)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {watermarkMode === "text" && (
+                    <Input
+                      value={watermarkText}
+                      onChange={(event) => setWatermarkText(event.target.value)}
+                      maxLength={80}
+                      placeholder="@username"
+                      className="h-9 text-xs"
+                    />
+                  )}
+                  <Select value={watermarkPosition} onValueChange={(value) => setWatermarkPosition(value as WatermarkSettings["position"])}>
+                    <SelectTrigger className="h-9 rounded-lg bg-card text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="bottom-right">Bawah Kanan</SelectItem>
+                      <SelectItem value="bottom-left">Bawah Kiri</SelectItem>
+                      <SelectItem value="center">Tengah</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <div>
+                    <div className="mb-1 flex justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
+                      <span>Kelegapan</span>
+                      <span>{Math.round(watermarkOpacity * 100)}%</span>
                     </div>
-                  ) : (
-                    <img key={image.id} src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="aspect-square w-full rounded-lg object-cover" />
-                  );
-                })}</div>}
-                <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
-                <p className="mt-1 text-right text-[9px] text-slate-500">✓✓</p>
-              </div>
+                    <Slider min={10} max={100} step={5} value={[Math.round(watermarkOpacity * 100)]} onValueChange={([value]) => setWatermarkOpacity(value / 100)} />
+                  </div>
+                </>
+              )}
             </section>
 
-            {/* Summary */}
-            <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5 space-y-1.5 text-xs">
+            {/* Desktop Telegram Preview */}
+            <section className="hidden space-y-1.5 lg:block">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                Pratonton Telegram
+              </p>
+              {renderPreviewBubble()}
+            </section>
+
+            {/* Pre-flight Summary */}
+            <div className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-3 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-500">Gambar dipilih</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{selectedImages.length}</span>
+                <span className="text-muted-foreground">Gambar dipilih</span>
+                <span className="font-mono font-semibold text-foreground tabular-nums">{selectedImages.length}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Group dipilih</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{selectedGroups.length}</span>
+                <span className="text-muted-foreground">Group dipilih</span>
+                <span className="font-mono font-semibold text-foreground tabular-nums">{selectedGroups.length}</span>
               </div>
-              <div className="flex justify-between pt-1.5 border-t border-slate-200/70">
-                <span className="font-medium text-slate-700">Jumlah hantaran</span>
-                <span className="font-bold text-sky-700 tabular-nums">{totalHits}</span>
+              <div className="flex justify-between border-t border-border pt-1.5">
+                <span className="font-medium text-foreground">Jumlah hantaran</span>
+                <span className="font-mono font-bold text-primary tabular-nums">{totalHits}</span>
               </div>
             </div>
 
-            <Button
-              onClick={handleStart}
-              disabled={sending || totalHits === 0}
-              className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold shadow-sm"
-            >
+            <Button onClick={handleStart} disabled={sending || totalHits === 0} className="h-11 w-full font-semibold">
               {sending ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Menghantar...
                 </>
               ) : (
                 <>
-                  <Send className="h-4 w-4 mr-2" />
+                  <Send className="h-4 w-4" />
                   Hantar Sekarang
                 </>
               )}
@@ -820,47 +1071,43 @@ export default function SendPage() {
         </aside>
       </div>
 
-      <div className="lg:hidden fixed bottom-16 inset-x-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+      {/* Mobile Sticky Action Bar (respects bottom nav + safe area) */}
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-border bg-card/95 px-3.5 py-2.5 backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-          <div className="min-w-0 text-xs"><p className="font-semibold text-slate-900">{selectedImages.length} gambar × {selectedGroups.length} group</p><p className="text-slate-500">{totalHits} penghantaran</p></div>
-          <Button onClick={handleStart} disabled={sending || totalHits === 0} className="h-10 shrink-0 rounded-xl bg-sky-600 text-white hover:bg-sky-700"><Send className="mr-2 h-4 w-4" />Hantar Sekarang</Button>
+          <div className="min-w-0 text-xs">
+            <p className="truncate font-mono font-semibold text-foreground tabular-nums">
+              {selectedImages.length} × {selectedGroups.length}
+            </p>
+            <p className="text-[11px] text-muted-foreground tabular-nums">{totalHits} penghantaran</p>
+          </div>
+          <Button onClick={handleStart} disabled={sending || totalHits === 0} className="min-h-[44px] shrink-0 px-4">
+            <Send className="h-4 w-4" />
+            Hantar Sekarang
+          </Button>
         </div>
       </div>
 
+      {/* Mobile Preview Dialog */}
       <Dialog open={mobilePreviewOpen} onOpenChange={setMobilePreviewOpen}>
-        <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl lg:hidden">
-          <DialogHeader><DialogTitle>Pratonton Telegram</DialogTitle></DialogHeader>
-          <div className="rounded-xl border border-slate-200 bg-[#F4F6F9] p-3">
-            <div className="ml-auto max-w-[94%] rounded-2xl rounded-br-md bg-[#D9FDD3] p-2.5 text-xs text-slate-800">
-              {orderedImages.length > 0 && <div className="mb-2 grid grid-cols-2 gap-1">{orderedImages.slice(0, albumSize).map((image) => {
-                  const isVideo = image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName);
-                  return isVideo ? (
-                    <div key={image.id} className="relative aspect-square overflow-hidden rounded-lg bg-slate-950">
-                      <video src={image.previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                      <Film className="absolute inset-0 m-auto h-6 w-6 text-white drop-shadow" />
-                    </div>
-                  ) : (
-                    <img key={image.id} src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="aspect-square w-full rounded-lg object-cover" />
-                  );
-                })}</div>}
-              <div className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }} />
-              <p className="mt-1 text-right text-[9px] text-slate-500">✓✓</p>
-            </div>
-          </div>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto lg:hidden">
+          <DialogHeader>
+            <DialogTitle>Pratonton Telegram</DialogTitle>
+          </DialogHeader>
+          {renderPreviewBubble()}
         </DialogContent>
       </Dialog>
 
-      {/* Live Progress Modal */}
+      {/* Live Progress Dialog */}
       <Dialog open={progressOpen} onOpenChange={(o) => !sending && setProgressOpen(o)}>
-        <DialogContent className="max-w-lg rounded-2xl">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {sending ? (
-                <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
               ) : activeJob?.status === "completed" ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               ) : (
-                <AlertCircle className="h-4 w-4 text-rose-600" />
+                <AlertCircle className="h-4 w-4 text-destructive" />
               )}
               {sending
                 ? "Sedang menghantar..."
@@ -873,52 +1120,114 @@ export default function SendPage() {
           {activeJob && (
             <div className="space-y-4">
               <div>
-                <div className="flex justify-between text-xs font-medium text-slate-600 mb-1.5 tabular-nums">
+                <div className="mb-1.5 flex justify-between font-mono text-xs font-medium text-muted-foreground tabular-nums">
                   <span>
-                    {activeJob.completedSends} berjaya · {activeJob.failedSends} gagal · {Math.max(0, activeJob.totalSends - activeJob.completedSends - activeJob.failedSends)} belum diproses
+                    {activeJob.completedSends} berjaya · {activeJob.failedSends} gagal ·{" "}
+                    {Math.max(0, activeJob.totalSends - activeJob.completedSends - activeJob.failedSends)} baki
                   </span>
-                  <span>{progressPct}%</span>
+                  <span className="text-foreground">{progressPct}%</span>
                 </div>
-                <Progress value={progressPct} className="h-2.5" />
+                <Progress value={progressPct} className="h-2" />
               </div>
 
+              {/* HTTP 429 retry_after Countdown Banner */}
+              {rateLimit && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-200"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Timer className="h-4 w-4 shrink-0" />
+                      Had kadar Telegram (HTTP 429) — {rateLimit.target}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      retry_after: {rateLimit.remainingSeconds}s
+                    </span>
+                  </div>
+                  <Progress
+                    value={
+                      rateLimit.totalSeconds > 0
+                        ? Math.round(((rateLimit.totalSeconds - rateLimit.remainingSeconds) / rateLimit.totalSeconds) * 100)
+                        : 100
+                    }
+                    className="h-1.5 bg-amber-500/20"
+                  />
+                </div>
+              )}
+
               {(activeJob.media?.length ?? 0) > 0 && (
-                <div className="max-h-40 space-y-2 overflow-y-auto scrollbar-thin rounded-xl border border-slate-200 bg-slate-50/60 p-2.5">
-                  <p className="text-[11px] font-semibold text-slate-600">
+                <div className="max-h-40 space-y-2 overflow-y-auto rounded-lg border border-border bg-muted/35 p-2.5 scrollbar-thin">
+                  <p className="text-[11px] font-semibold text-foreground">
                     Media dalam batch ({activeJob.media.filter((item) => item.status === "success").length}/{activeJob.media.length} selesai)
                   </p>
                   {activeJob.media.map((item) => (
                     <div key={item.id} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="min-w-0 truncate font-medium text-slate-700">{item.originalName}</span>
-                        <span className={cn(
-                          "shrink-0 tabular-nums font-semibold",
-                          item.status === "success" ? "text-emerald-600" : item.status === "failed" ? "text-rose-600" : "text-sky-600"
-                        )}>
+                        <span className="min-w-0 truncate font-medium text-foreground">{item.originalName}</span>
+                        <span
+                          className={cn(
+                            "shrink-0 font-mono font-semibold tabular-nums",
+                            item.status === "success"
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : item.status === "failed"
+                              ? "text-destructive"
+                              : "text-primary"
+                          )}
+                        >
                           {item.status === "queued" ? "menunggu" : item.status} · {item.progress}%
                         </span>
                       </div>
-                      <Progress value={item.progress} className="h-1.5" />
+                      <Progress value={item.progress} className="h-1" />
                     </div>
                   ))}
                 </div>
               )}
 
-              {sending && <div className={cn("rounded-xl border px-3 py-2 text-xs", cancelRequested ? "border-amber-200 bg-amber-50 text-amber-800" : "border-sky-100 bg-sky-50 text-sky-800")}>{cancelRequested ? "Pembatalan diminta. Sistem sedang menamatkan permintaan Telegram yang sudah bermula dan tidak akan memulakan batch baharu." : "Anda boleh membatalkan pada bila-bila masa. Permintaan yang sudah dihantar kepada Telegram mungkin masih selesai."}</div>}
-              <div className="rounded-xl bg-slate-950 text-slate-200 p-3.5 h-56 overflow-y-auto scrollbar-thin font-mono text-[11px] space-y-1.5">
-                <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">{logLogoFailed ? <Send className="h-5 w-5 text-sky-400" /> : <img src="/brand/tsend-logo-dark.svg" alt="Tsend" loading="lazy" decoding="async" className="h-6 w-auto object-contain" onError={() => setLogLogoFailed(true)} />}<span className="text-[10px] text-slate-500">LOG PENGHANTARAN</span></div>
+              {sending && (
+                <div
+                  className={cn(
+                    "rounded-lg border px-3 py-2 text-xs",
+                    cancelRequested
+                      ? "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                      : "border-primary/25 bg-accent/60 text-accent-foreground"
+                  )}
+                >
+                  {cancelRequested
+                    ? "Pembatalan diminta. Sistem sedang menamatkan permintaan Telegram yang sudah bermula dan tidak akan memulakan batch baharu."
+                    : "Anda boleh membatalkan pada bila-bila masa. Permintaan yang sudah dihantar kepada Telegram mungkin masih selesai."}
+                </div>
+              )}
+
+              <div className="h-52 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-[#0b1016] p-3 font-mono text-[11px] text-slate-200 scrollbar-thin">
+                <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
+                  {logLogoFailed ? (
+                    <Send className="h-4 w-4 text-sky-400" />
+                  ) : (
+                    <img
+                      src="/brand/tsend-logo-dark.svg"
+                      alt="Tsend"
+                      loading="lazy"
+                      decoding="async"
+                      className="h-5 w-auto object-contain"
+                      onError={() => setLogLogoFailed(true)}
+                    />
+                  )}
+                  <span className="text-[10px] tracking-wider text-slate-400">LOG PENGHANTARAN</span>
+                </div>
                 {logs.length === 0 ? (
-                  <p className="text-slate-500">Menunggu respons daripada Telegram...</p>
+                  <p className="text-slate-400">Menunggu respons daripada Telegram...</p>
                 ) : (
                   logs.map((line, i) => (
                     <div key={i} className="flex items-start gap-2">
-                      <span className="text-slate-500 shrink-0">{line.time}</span>
+                      <span className="shrink-0 text-slate-500 tabular-nums">{line.time}</span>
                       {line.status === "sent" ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
                       ) : line.status === "failed" ? (
-                        <XCircle className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
                       ) : (
-                        <Clock className="h-3.5 w-3.5 text-sky-400 shrink-0 mt-0.5" />
+                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
                       )}
                       <span className="break-all">{line.msg}</span>
                     </div>
@@ -938,20 +1247,17 @@ export default function SendPage() {
                       toast.info("Pembatalan diterima. Permintaan Telegram yang sudah bermula akan direkodkan jika berjaya; batch seterusnya dihentikan.");
                     }}
                     disabled={cancelRequested}
-                    className="rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 disabled:opacity-60"
+                    className="min-h-[40px] border-destructive/35 text-destructive hover:bg-destructive/10 disabled:opacity-60"
                   >
-                    {cancelRequested ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Ban className="h-4 w-4 mr-1.5" />}
+                    {cancelRequested ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}
                     {cancelRequested ? "Sedang membatalkan..." : "Batal Penghantaran"}
                   </Button>
                 ) : (
                   <>
-                    <Button asChild variant="outline" className="rounded-xl">
+                    <Button asChild variant="outline" className="min-h-[40px]">
                       <Link href="/history">Lihat Sejarah</Link>
                     </Button>
-                    <Button
-                      onClick={() => setProgressOpen(false)}
-                      className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white"
-                    >
+                    <Button onClick={() => setProgressOpen(false)} className="min-h-[40px]">
                       Tutup
                     </Button>
                   </>

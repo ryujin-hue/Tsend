@@ -12,6 +12,7 @@ import {
   Loader2,
   Megaphone,
   Send,
+  MessageSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -26,6 +27,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { StudioItem } from "@/components/motion-primitives";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { getStoredBotToken } from "@/lib/client-token";
@@ -45,6 +47,7 @@ import {
 
 export default function GroupsPage() {
   const [groups, setGroups] = useState<StoredGroup[]>([]);
+  const [topicCounts, setTopicCounts] = useState<Record<string, number>>({});
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [groupToDelete, setGroupToDelete] = useState<StoredGroup | null>(null);
@@ -59,7 +62,22 @@ export default function GroupsPage() {
   const [recentChats, setRecentChats] = useState<DetectedChat[]>([]);
   const [testingId, setTestingId] = useState<string | null>(null);
 
-  const reload = () => setGroups(getGroups());
+  const reload = () => {
+    setGroups(getGroups());
+    try {
+      const saved = JSON.parse(localStorage.getItem("tsend_forum_topics_v1") || "{}") as Record<
+        string,
+        Array<{ messageThreadId: number; name: string }>
+      >;
+      const counts: Record<string, number> = {};
+      for (const [gid, list] of Object.entries(saved)) {
+        if (Array.isArray(list)) counts[gid] = list.length;
+      }
+      setTopicCounts(counts);
+    } catch {
+      setTopicCounts({});
+    }
+  };
 
   useEffect(() => {
     reload();
@@ -130,52 +148,65 @@ export default function GroupsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <AlertDialog open={Boolean(groupToDelete)} onOpenChange={(isOpen) => !isOpen && setGroupToDelete(null)}>
-        <AlertDialogContent><AlertDialogHeader>
-          <AlertDialogTitle>Padam group?</AlertDialogTitle>
-          <AlertDialogDescription>Group “{groupToDelete?.title}” akan dibuang daripada storan pelayar ini. Tindakan ini tidak memadam group Telegram.</AlertDialogDescription>
-        </AlertDialogHeader><AlertDialogFooter>
-          <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction onClick={() => { if (!groupToDelete) return; deleteGroup(groupToDelete.id); setGroupToDelete(null); reload(); toast.success("Group dipadam"); }} className="bg-rose-600 hover:bg-rose-700 text-white">Padam group</AlertDialogAction>
-        </AlertDialogFooter></AlertDialogContent>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Padam group?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Group “{groupToDelete?.title}” akan dibuang daripada storan pelayar ini. Tindakan ini tidak memadam group Telegram.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (!groupToDelete) return;
+                deleteGroup(groupToDelete.id);
+                setGroupToDelete(null);
+                reload();
+                toast.success("Group dipadam");
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Padam group
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
       </AlertDialog>
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+
+      {/* Studio Header */}
+      <header className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Groups & Channels
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Senarai sasaran disimpan dalam pelayar anda sahaja. Pastikan bot anda adalah Admin.
+          <span className="studio-eyebrow">Destinasi Penghantaran</span>
+          <h1 className="mt-1.5">Groups &amp; Channels</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Senarai sasaran disimpan secara lokal dalam pelayar anda. Pastikan bot adalah Admin.
           </p>
         </div>
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-sm">
-              <Plus className="h-4 w-4 mr-1.5" />
+            <Button className="min-h-[44px] shrink-0 sm:min-h-[40px]">
+              <Plus className="h-4 w-4" />
               Tambah Group
             </Button>
           </DialogTrigger>
-          <DialogContent className="rounded-2xl max-w-lg">
+          <DialogContent className="max-w-lg">
             <DialogHeader>
               <DialogTitle>Tambah Group / Channel</DialogTitle>
             </DialogHeader>
 
             <Tabs defaultValue="manual" className="mt-2">
-              <TabsList className="grid grid-cols-2 w-full rounded-xl">
-                <TabsTrigger value="manual" className="rounded-lg">
-                  Tambah Manual
-                </TabsTrigger>
-                <TabsTrigger value="detect" className="rounded-lg">
-                  Kesan Automatik
-                </TabsTrigger>
+              <TabsList className="grid w-full grid-cols-2 rounded-lg">
+                <TabsTrigger value="manual">Tambah Manual</TabsTrigger>
+                <TabsTrigger value="detect">Kesan Automatik</TabsTrigger>
               </TabsList>
 
               <TabsContent value="manual" className="mt-4">
                 <form onSubmit={handleManualAdd} className="space-y-4">
                   <div className="space-y-1.5">
-                    <label htmlFor="group-title-input" className="text-xs font-medium text-slate-700">
+                    <label htmlFor="group-title-input" className="text-xs font-medium text-foreground">
                       Nama Group / Channel
                     </label>
                     <Input
@@ -184,11 +215,10 @@ export default function GroupsPage() {
                       placeholder="Contoh: Promo Utama"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="rounded-xl"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label htmlFor="group-chat-id-input" className="text-xs font-medium text-slate-700">
+                    <label htmlFor="group-chat-id-input" className="text-xs font-medium text-foreground">
                       Chat ID
                     </label>
                     <Input
@@ -197,13 +227,11 @@ export default function GroupsPage() {
                       placeholder="Contoh: -1001234567890"
                       value={chatId}
                       onChange={(e) => setChatId(e.target.value)}
-                      className="rounded-xl font-mono text-sm"
+                      className="font-mono text-sm"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-slate-700">
-                      Jenis
-                    </label>
+                    <label className="text-xs font-medium text-foreground">Jenis</label>
                     <div className="grid grid-cols-2 gap-2">
                       {["group", "channel"].map((item) => (
                         <button
@@ -211,10 +239,10 @@ export default function GroupsPage() {
                           type="button"
                           onClick={() => setType(item)}
                           className={cn(
-                            "py-2.5 px-3 rounded-xl border text-sm font-medium capitalize transition-colors",
+                            "min-h-[44px] rounded-lg border px-3 text-sm font-medium capitalize transition-colors",
                             type === item
-                              ? "border-sky-500 bg-sky-50 text-sky-700"
-                              : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                              ? "border-primary/50 bg-accent text-accent-foreground"
+                              : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
                           )}
                         >
                           {item}
@@ -222,17 +250,14 @@ export default function GroupsPage() {
                       ))}
                     </div>
                   </div>
-                  <Button
-                    type="submit"
-                    className="w-full rounded-xl bg-sky-600 hover:bg-sky-700 text-white"
-                  >
+                  <Button type="submit" className="min-h-[44px] w-full">
                     Simpan Group
                   </Button>
                 </form>
               </TabsContent>
 
               <TabsContent value="detect" className="mt-4 space-y-4">
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+                <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
                   Klik butang di bawah untuk mengambil group/channel terkini daripada bot Telegram anda sendiri.
                 </div>
                 <Button
@@ -240,28 +265,26 @@ export default function GroupsPage() {
                   onClick={handleDetectChats}
                   disabled={loadingChats}
                   variant="outline"
-                  className="w-full rounded-xl"
+                  className="min-h-[44px] w-full"
                 >
                   {loadingChats ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <RefreshCw className="h-4 w-4 mr-2" />
+                    <RefreshCw className="h-4 w-4" />
                   )}
                   Imbas Chat Terkini
                 </Button>
 
                 {recentChats.length > 0 && (
-                  <div className="max-h-60 overflow-y-auto scrollbar-thin space-y-2 pr-1">
+                  <div className="max-h-60 space-y-2 overflow-y-auto pr-1 scrollbar-thin">
                     {recentChats.map((chat) => (
                       <div
                         key={chat.chatId}
-                        className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200/80 bg-white"
+                        className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/25 p-3"
                       >
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-slate-900 truncate">
-                            {chat.name}
-                          </p>
-                          <p className="text-xs text-slate-500 font-mono">
+                          <p className="truncate text-sm font-medium text-foreground">{chat.name}</p>
+                          <p className="font-mono text-[11px] text-muted-foreground">
                             {chat.chatId} · {chat.type}
                           </p>
                         </div>
@@ -276,7 +299,7 @@ export default function GroupsPage() {
                             reload();
                             toast.success(`"${chat.name}" ditambah`);
                           }}
-                          className="rounded-lg bg-sky-600 hover:bg-sky-700 text-white shrink-0"
+                          className="min-h-[38px] shrink-0"
                         >
                           Tambah
                         </Button>
@@ -288,47 +311,48 @@ export default function GroupsPage() {
             </Tabs>
           </DialogContent>
         </Dialog>
-      </div>
+      </header>
 
       {/* Search */}
       <div className="surface-card p-3">
         <div className="relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Cari nama group atau Chat ID..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 rounded-xl bg-slate-50 border-slate-200/80"
+            className="bg-muted/40 pl-9"
           />
         </div>
       </div>
 
-      {/* List */}
+      {/* Group Cards */}
       {filtered.length === 0 ? (
-        <div className="surface-card py-16 px-6 text-center">
-          <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+        <div className="surface-card px-6 py-16 text-center">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-muted/50 text-muted-foreground">
             <Users className="h-5 w-5" />
           </div>
-          <p className="text-sm font-semibold text-slate-900">Belum ada group</p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-sm font-semibold text-foreground">Belum ada group</p>
+          <p className="mt-1 text-xs text-muted-foreground">
             Tambah secara manual atau kesan automatik menggunakan bot token anda.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filtered.map((g) => (
-            <div
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {filtered.map((g, index) => (
+            <StudioItem
               key={g.id}
-              className="surface-card surface-card-interactive animate-card-in p-5 flex flex-col justify-between gap-4"
+              index={index}
+              className="surface-card flex flex-col justify-between gap-4 p-4 sm:p-5"
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0">
+                <div className="flex min-w-0 items-start gap-3">
                   <div
                     className={cn(
-                      "h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
+                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border",
                       g.type === "channel"
-                        ? "bg-indigo-50 text-indigo-600"
-                        : "bg-sky-50 text-sky-600"
+                        ? "border-indigo-500/25 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                        : "border-primary/25 bg-primary/10 text-primary"
                     )}
                   >
                     {g.type === "channel" ? (
@@ -338,30 +362,32 @@ export default function GroupsPage() {
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 truncate">
-                      {g.title}
-                    </p>
-                    <p className="text-xs font-mono text-slate-500 truncate mt-0.5">
-                      {g.chatId}
-                    </p>
-                    <div className="flex items-center gap-1.5 mt-2">
-                      <Badge variant="outline" className="text-[11px] capitalize">
+                    <p className="truncate text-sm font-semibold text-foreground">{g.title}</p>
+                    <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">{g.chatId}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className="capitalize">
                         {g.type}
                       </Badge>
+                      {(topicCounts[g.id] ?? 0) > 0 && (
+                        <Badge variant="secondary" className="font-mono tabular-nums">
+                          <MessageSquare className="h-3 w-3" />
+                          {topicCounts[g.id]} topic
+                        </Badge>
+                      )}
                       {g.testStatus === "success" && (
                         <Badge
                           variant="outline"
-                          className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200"
+                          className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                         >
-                          <CheckCircle2 className="h-3 w-3 mr-1" /> Disahkan
+                          <CheckCircle2 className="h-3 w-3" /> Disahkan
                         </Badge>
                       )}
                       {g.testStatus === "failed" && (
                         <Badge
                           variant="outline"
-                          className="text-[11px] bg-rose-50 text-rose-700 border-rose-200"
+                          className="border-destructive/30 bg-destructive/10 text-destructive"
                         >
-                          <XCircle className="h-3 w-3 mr-1" /> Gagal ujian
+                          <XCircle className="h-3 w-3" /> Gagal ujian
                         </Badge>
                       )}
                     </div>
@@ -378,39 +404,37 @@ export default function GroupsPage() {
               </div>
 
               {g.testStatus === "failed" && g.testMessage && (
-                <p className="text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">
+                <p className="rounded-lg border border-destructive/25 bg-destructive/[0.06] px-3 py-2 text-xs text-destructive">
                   {g.testMessage}
                 </p>
               )}
 
-              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => handleTest(g)}
                   disabled={testingId === g.id}
-                  className="rounded-xl"
+                  className="min-h-[40px]"
                 >
                   {testingId === g.id ? (
-                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Send className="h-3.5 w-3.5 mr-1.5" />
+                    <Send className="h-3.5 w-3.5" />
                   )}
                   Uji Sambungan
                 </Button>
                 <Button
                   size="icon"
                   variant="ghost"
-                  onClick={() => {
-                    setGroupToDelete(g);
-                  }}
+                  onClick={() => setGroupToDelete(g)}
                   aria-label={`Padam ${g.title}`}
-                  className="h-9 w-9 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl"
+                  className="h-10 w-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
-            </div>
+            </StudioItem>
           ))}
         </div>
       )}

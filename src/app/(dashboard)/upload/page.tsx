@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Upload,
   X,
@@ -17,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
+import { STUDIO_EASE } from "@/components/motion-primitives";
 import { cn, formatFileSize } from "@/lib/utils";
 import { toast } from "sonner";
 import { ALLOWED_ACCEPT, ALLOWED_TYPES, MAX_BATCH_FILES, MAX_FILE_SIZE, MAX_SESSION_BYTES, MAX_VIDEO_SIZE } from "@/lib/config";
@@ -103,7 +105,6 @@ export default function UploadPage() {
         continue;
       }
 
-      // Show the local preview immediately (0 ms) and verify magic bytes async.
       totalBytes += file.size;
       created.push({ id, file, preview, status: "checking", progress: 0 });
       checks.push({ id, file });
@@ -112,7 +113,6 @@ export default function UploadPage() {
     filesRef.current = [...existing, ...created];
     setFiles((prev) => [...prev, ...created]);
 
-    // First defense layer: verify magic bytes after the preview is on screen.
     void Promise.all(
       checks.map(async (entry) => ({ ...entry, ok: Boolean(await detectFileMedia(entry.file)) }))
     ).then((results) => {
@@ -164,7 +164,6 @@ export default function UploadPage() {
       prev.map((f) => (pendingIds.has(f.id) ? { ...f, status: "saving", progress: 0, error: undefined } : f))
     );
 
-    // Coalesce fast progress ticks into one render per animation frame.
     let pendingItemUpdates = new Map<string, MediaQueueUpdate>();
     const itemFlusher = createRafBatcher<void>(() => {
       if (!pendingItemUpdates.size) return;
@@ -238,30 +237,30 @@ export default function UploadPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="space-y-5">
+      {/* Studio Header */}
+      <header className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Muat Naik Media
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Gambar disimpan terus dalam IndexedDB pelayar anda — pantas, percuma dan peribadi.
+          <span className="studio-eyebrow">01 · Import Media</span>
+          <h1 className="mt-1.5">Muat Naik Media</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Fail disimpan terus dalam IndexedDB pelayar anda — pantas, percuma dan peribadi.
           </p>
         </div>
         {completedCount > 0 && (
-          <div className="flex items-center gap-2">
-            <Button asChild variant="outline" className="rounded-xl bg-white">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="min-h-[44px] sm:min-h-[40px]">
               <Link href="/gallery">Lihat Gallery</Link>
             </Button>
-            <Button asChild className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white">
+            <Button asChild className="min-h-[44px] sm:min-h-[40px]">
               <Link href="/send">
                 Hantar Sekarang
-                <ArrowRight className="h-4 w-4 ml-1.5" />
+                <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
           </div>
         )}
-      </div>
+      </header>
 
       {/* Dropzone */}
       <div
@@ -290,10 +289,10 @@ export default function UploadPage() {
           inputRef.current?.click();
         }}
         className={cn(
-          "surface-card border-2 border-dashed p-10 sm:p-14 text-center cursor-pointer transition-all outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50",
+          "group relative cursor-pointer rounded-xl border-2 border-dashed px-6 py-10 text-center outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring sm:px-10 sm:py-14",
           isDragging
-            ? "border-sky-500 bg-sky-50/70"
-            : "border-slate-300 hover:border-sky-400 hover:bg-white"
+            ? "border-primary bg-primary/[0.06]"
+            : "border-border bg-card hover:border-primary/60 hover:bg-muted/30"
         )}
       >
         <input
@@ -319,50 +318,86 @@ export default function UploadPage() {
             e.target.value = "";
           }}
         />
-        <div className="h-14 w-14 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto mb-4">
-          <ImagePlus className="h-7 w-7" />
+        <div
+          className={cn(
+            "mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border transition-colors",
+            isDragging
+              ? "border-primary/40 bg-primary/15 text-primary"
+              : "border-border bg-muted/60 text-muted-foreground group-hover:border-primary/30 group-hover:text-primary"
+          )}
+        >
+          <ImagePlus className="h-6 w-6" />
         </div>
-        <h2 className="text-base font-semibold text-slate-900">
-          Seret & lepas gambar atau video di sini, atau klik untuk memilih
+        <h2 className="text-[15px] font-semibold text-foreground">
+          Seret &amp; lepas gambar atau video di sini, atau klik untuk memilih
         </h2>
-        <p className="text-xs text-slate-500 mt-1.5">
-          Menyokong JPEG, PNG, GIF, WEBP, MP4, MOV & WEBM (gambar sehingga 10MB, video sehingga 50MB). Pilih banyak fail atau satu folder; struktur subfolder dikekalkan.
+        <p className="mx-auto mt-1.5 max-w-lg text-xs text-muted-foreground">
+          Menyokong JPEG, PNG, GIF, WEBP, MP4, MOV &amp; WEBM. Struktur subfolder dikekalkan secara automatik.
         </p>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2" onClick={(event) => event.stopPropagation()}>
-          <Button type="button" variant="outline" size="sm" className="rounded-xl bg-white" onClick={() => folderInputRef.current?.click()}>
-            <FolderOpen className="mr-1.5 h-4 w-4" /> Pilih Folder
+
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
+          <span className="rounded border border-border bg-muted/50 px-2 py-0.5">Gambar ≤ 10MB</span>
+          <span className="rounded border border-border bg-muted/50 px-2 py-0.5">Video ≤ 50MB</span>
+          <span className="rounded border border-border bg-muted/50 px-2 py-0.5">Magic-byte check</span>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2" onClick={(event) => event.stopPropagation()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-[44px] sm:min-h-[38px]"
+            onClick={() => folderInputRef.current?.click()}
+          >
+            <FolderOpen className="h-4 w-4" /> Pilih Folder
           </Button>
-          <span className="text-xs text-slate-500">Fail akan diasingkan automatik mengikut jenis media.</span>
         </div>
       </div>
 
+      {/* Optimization Setting Bar */}
       <section className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-900">Optimumkan gambar besar (&gt; 10MB)</p>
-          <p className="mt-1 text-xs text-slate-500">Pemampatan automatik untuk JPEG, PNG dan WebP. GIF dan video dikekalkan tanpa perubahan.</p>
+          <p className="text-sm font-medium text-foreground">Optimumkan gambar besar (&gt; 10MB)</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Pemampatan automatik untuk JPEG, PNG dan WebP. GIF dan video dikekalkan tanpa perubahan.
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <span className={cn("text-xs font-semibold", optimizeLarge ? "text-sky-700" : "text-slate-500")}>{optimizeLarge ? "Aktif" : "Tidak aktif"}</span>
-          <Switch checked={optimizeLarge} onCheckedChange={setOptimizeLarge} aria-label="Optimumkan gambar besar secara automatik" />
+          <span className={cn("font-mono text-xs font-medium", optimizeLarge ? "text-primary" : "text-muted-foreground")}>
+            {optimizeLarge ? "Aktif" : "Tidak aktif"}
+          </span>
+          <Switch
+            checked={optimizeLarge}
+            onCheckedChange={setOptimizeLarge}
+            aria-label="Optimumkan gambar besar secara automatik"
+          />
         </div>
       </section>
 
       {/* Queue */}
       {files.length > 0 && (
         <section className="surface-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-foreground">
                 Baris Gilir ({files.length} fail)
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
                 {pendingCount} menunggu{checkingCount > 0 ? ` · ${checkingCount} menyemak` : ""} · {completedCount} disimpan
+                {errorCount > 0 ? ` · ${errorCount} ralat` : ""}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {errorCount > 0 && (
-                <Button type="button" variant="outline" size="sm" onClick={retryFailed} disabled={uploading} className="rounded-xl border-amber-200 text-amber-700 hover:bg-amber-50">
-                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Cuba semula ({errorCount})
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={retryFailed}
+                  disabled={uploading}
+                  className="min-h-[40px] border-amber-500/35 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Cuba semula ({errorCount})
                 </Button>
               )}
               <Button
@@ -370,25 +405,25 @@ export default function UploadPage() {
                 size="sm"
                 onClick={clearQueue}
                 disabled={uploading}
-                className="rounded-xl"
+                className="min-h-[40px]"
               >
-                <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                <Trash2 className="h-3.5 w-3.5" />
                 Kosongkan
               </Button>
               <Button
                 size="sm"
                 onClick={handleSaveAll}
                 disabled={uploading || pendingCount === 0}
-                className="rounded-xl bg-sky-600 hover:bg-sky-700 text-white"
+                className="min-h-[40px]"
               >
                 {uploading ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Menyimpan...
                   </>
                 ) : (
                   <>
-                    <Upload className="h-3.5 w-3.5 mr-1.5" />
+                    <Upload className="h-3.5 w-3.5" />
                     Simpan ({pendingCount})
                   </>
                 )}
@@ -397,53 +432,110 @@ export default function UploadPage() {
           </div>
 
           {uploading && (
-            <div className="px-5 py-3 bg-sky-50/50 border-b border-sky-100">
-              <div className="flex justify-between text-xs text-sky-800 mb-1.5 font-medium">
-                <span>Memproses thumbnail & menyimpan...</span>
-                <span className="tabular-nums">{progress}%</span>
+            <div className="border-b border-border bg-accent/40 px-4 py-3 sm:px-5">
+              <div className="mb-1.5 flex justify-between text-xs font-medium text-foreground">
+                <span>Memproses thumbnail &amp; menyimpan...</span>
+                <span className="font-mono tabular-nums text-primary">{progress}%</span>
               </div>
-              <Progress value={progress} className="h-2" />
+              <Progress value={progress} className="h-1.5" />
             </div>
           )}
 
-          <div className="p-5 space-y-5">
+          <div className="space-y-5 p-4 sm:p-5">
             {([
-              { key: "images", title: "Pictures / Images", icon: "image", items: files.filter((item) => !item.file.type.startsWith("video/") && !/\\.mp4$/i.test(item.file.name)) },
-              { key: "videos", title: "Videos", icon: "video", items: files.filter((item) => item.file.type.startsWith("video/") || /\\.mp4$/i.test(item.file.name)) },
+              {
+                key: "images",
+                title: "Pictures / Images",
+                items: files.filter((item) => !item.file.type.startsWith("video/") && !/\.mp4$/i.test(item.file.name)),
+              },
+              {
+                key: "videos",
+                title: "Videos",
+                items: files.filter((item) => item.file.type.startsWith("video/") || /\.mp4$/i.test(item.file.name)),
+              },
             ]).map((group) => group.items.length > 0 && (
-              <section key={group.key} className="space-y-2">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">{group.title}</h3>
-                  <span className="text-[11px] rounded-full bg-slate-100 px-2 py-0.5 text-slate-500">{group.items.length} fail</span>
+              <section key={group.key} className="space-y-2.5">
+                <div className="flex items-center justify-between border-b border-border pb-2">
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    {group.title}
+                  </h3>
+                  <span className="rounded bg-muted px-2 py-0.5 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                    {group.items.length} fail
+                  </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {group.items.map((item) => (
-                    <div key={item.id} className="animate-card-in flex items-center gap-3 p-3 rounded-xl border border-slate-200/80 bg-slate-50/40">
-                      {group.key === "videos" ? (
-                        <video src={item.preview} muted playsInline preload="metadata" className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0" />
-                      ) : (
-                        <img src={item.preview} alt={item.file.name} loading="lazy" decoding="async" className="h-14 w-14 rounded-lg object-cover bg-slate-200 shrink-0" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-slate-900 truncate">{item.file.name}</p>
-                        <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">{formatFileSize(item.file.size)}</p>
-                        <div className="mt-1">
-                          {item.status === "completed" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600"><CheckCircle2 className="h-3 w-3" /> Disimpan</span>}
-                          {item.status === "saving" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600"><Loader2 className="h-3 w-3 animate-spin" /> Menyimpan... {item.progress}%</span>}
-                          {item.status === "error" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600"><AlertCircle className="h-3 w-3" /> Gagal</span>}
-                          {item.status === "pending" && <span className="text-[11px] text-slate-400">Menunggu</span>}
-                          {item.status === "checking" && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500"><Loader2 className="h-3 w-3 animate-spin" /> Menyemak...</span>}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  <AnimatePresence initial={false}>
+                    {group.items.map((item) => (
+                      <motion.div
+                        key={item.id}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.98 }}
+                        transition={{ duration: 0.16, ease: STUDIO_EASE }}
+                        className={cn(
+                          "flex items-center gap-3 rounded-lg border p-2.5 transition-colors",
+                          item.status === "error"
+                            ? "border-destructive/40 bg-destructive/[0.04]"
+                            : item.status === "completed"
+                            ? "border-emerald-500/30 bg-emerald-500/[0.04]"
+                            : "border-border bg-muted/30"
+                        )}
+                      >
+                        <div className="relative aspect-square h-14 w-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                          {group.key === "videos" ? (
+                            <video src={item.preview} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                          ) : (
+                            <img src={item.preview} alt={item.file.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                          )}
                         </div>
-                        {item.status === "saving" && <Progress value={item.progress} className="mt-1.5 h-1.5" />}
-                        {item.status === "error" && item.error && <p className="mt-1 break-words text-[10px] leading-snug text-rose-600">{item.error}</p>}
-                      </div>
-                      {item.status !== "saving" && (
-                        <button onClick={() => removeFile(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-[color,background-color,transform] active:scale-90" aria-label={`Remove ${item.file.name}`}>
-                          <X className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-medium text-foreground">{item.file.name}</p>
+                          <p className="mt-0.5 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                            {formatFileSize(item.file.size)}
+                          </p>
+                          <div className="mt-1">
+                            {item.status === "completed" && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                                <CheckCircle2 className="h-3 w-3" /> Disimpan
+                              </span>
+                            )}
+                            {item.status === "saving" && (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-primary tabular-nums">
+                                <Loader2 className="h-3 w-3 animate-spin" /> Menyimpan... {item.progress}%
+                              </span>
+                            )}
+                            {item.status === "error" && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-destructive">
+                                <AlertCircle className="h-3 w-3" /> Gagal
+                              </span>
+                            )}
+                            {item.status === "pending" && (
+                              <span className="text-[11px] text-muted-foreground">Menunggu</span>
+                            )}
+                            {item.status === "checking" && (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                                <Loader2 className="h-3 w-3 animate-spin" /> Menyemak...
+                              </span>
+                            )}
+                          </div>
+                          {item.status === "saving" && <Progress value={item.progress} className="mt-1.5 h-1" />}
+                          {item.status === "error" && item.error && (
+                            <p className="mt-1 break-words text-[10.5px] leading-snug text-destructive">{item.error}</p>
+                          )}
+                        </div>
+                        {item.status !== "saving" && (
+                          <button
+                            type="button"
+                            onClick={() => removeFile(item.id)}
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive sm:h-8 sm:w-8"
+                            aria-label={`Remove ${item.file.name}`}
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        )}
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
                 </div>
               </section>
             ))}
