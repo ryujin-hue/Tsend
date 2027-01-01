@@ -1,4 +1,5 @@
 import { BOT_TOKEN_HEADER } from "./client-token";
+import { isNativeCapacitorPlatform } from "./capacitor";
 import { SEND_CONCURRENCY } from "./config";
 import { runConcurrent } from "./media-queue";
 import {
@@ -85,9 +86,12 @@ async function callTelegram<T>(
   };
 
   let res: Response | null = null;
+  const nativeApk = isNativeCapacitorPlatform();
 
-  // Prefer Cloudflare Pages Function proxy when deployed on Cloudflare Pages
-  if (proxyAvailable !== false) {
+  // Prefer Cloudflare Pages Function proxy on web.
+  // In native Capacitor APK mode, `/api/telegram/[method]` does not exist, so
+  // skip the relative proxy and call the official Telegram Bot API directly.
+  if (!nativeApk && proxyAvailable !== false) {
     try {
       const candidate = await tryFetch(`/api/telegram/${method}${query}`, true);
       if (candidate.status === 404 || candidate.status === 405) {
@@ -101,7 +105,7 @@ async function callTelegram<T>(
     }
   }
 
-  // Fallback directly to Telegram Bot API (supports CORS in browsers & local dev)
+  // Direct Telegram Bot API (native APK mode, local dev, or fallback)
   if (!res) {
     res = await tryFetch(`https://api.telegram.org/bot${token}/${method}${query}`, false);
   }

@@ -1,0 +1,158 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tsend-build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    name: Build, sign & release Android APK
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout full repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Auto-increment APK version
+        id: version
+        run: |
+          PROP_FILE="mobile/version.properties"
+          if [ ! -f "$PROP_FILE" ]; then
+            echo "ERROR: $PROP_FILE not found"
+            exit 1
+          fi
+
+          CUR_CODE=$(grep '^VERSION_CODE=' "$PROP_FILE" | cut -d'=' -f2 | tr -d '[:space:]')
+          CUR_NAME=$(grep '^VERSION_NAME=' "$PROP_FILE" | cut -d'=' -f2 | tr -d '[:space:]')
+
+          if ! [[ "$CUR_CODE" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: Invalid VERSION_CODE='$CUR_CODE'"
+            exit 1
+          fi
+          if ! [[ "$CUR_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "ERROR: Invalid VERSION_NAME='$CUR_NAME'"
+            exit 1
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CUR_NAME"
+          NEW_CODE=$((CUR_CODE + 1))
+          NEW_PATCH=$((PATCH + 1))
+          NEW_NAME="${MAJOR}.${MINOR}.${NEW_PATCH}"
+
+          printf "VERSION_CODE=%s\nVERSION_NAME=%s\n" "$NEW_CODE" "$NEW_NAME" > "$PROP_FILE"
+
+          echo "code=$NEW_CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NEW_NAME" >> "$GITHUB_OUTPUT"
+          echo "Bumped APK version: v${CUR_NAME} (${CUR_CODE}) -> v${NEW_NAME} (${NEW_CODE})"
+
+      - name: Install root dependencies & build Next.js static export
+        run: |
+          npm ci
+          npm run build
+          test -f out/index.html
+
+      - name: Install Capacitor dependencies & sync Android project
+        working-directory: mobile
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npx cap sync android
+
+      - name: Decode release keystore & validate signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for var in ANDROID_KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "ERROR: Missing required GitHub Secret: $var"
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > mobile/android/app/release.jks
+          test -s mobile/android/app/release.jks
+
+      - name: Build signed release APK
+        working-directory: mobile/android
+        env:
+          KEYSTORE_FILE: release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f mobile/android/app/release.jks
+
+      - name: Verify APK output
+        id: apk
+        run: |
+          APK_PATH="mobile/android/app/build/outputs/apk/release/Tsend-v${{ steps.version.outputs.name }}.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: Expected APK not found at $APK_PATH"
+            ls -la mobile/android/app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          echo "path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "Built APK: $APK_PATH ($(du -h "$APK_PATH" | cut -f1))"
+
+      - name: Commit bumped version.properties
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mobile/version.properties
+          git commit -m "chore(apk): bump version to v${{ steps.version.outputs.name }} (${{ steps.version.outputs.code }}) [skip ci]"
+          git push origin HEAD:main
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v${{ steps.version.outputs.name }}
+          name: Tsend APK v${{ steps.version.outputs.name }}
+          body: |
+            **Tsend Android APK v${{ steps.version.outputs.name }}** (`versionCode: ${{ steps.version.outputs.code }}`)
+
+            - **Application ID:** `com.ryujin.tsend`
+            - **In-place update ready:** Signed with the fixed release keystore so installing over a previous release keeps all local `IndexedDB` media and `localStorage` settings intact.
+            - **Native Splash Screen:** `@capacitor/splash-screen` dark studio theme (`#09090b`) with spinner until initial React hydration completes.
+            - **Direct Telegram API:** Automatically bypasses the relative web proxy in native APK mode.
+          files: ${{ steps.apk.outputs.path }}
+          draft: false
+          prerelease: false

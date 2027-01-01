@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { isNativeCapacitorPlatform } from "@/lib/capacitor";
 
 export default function PwaRegister() {
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
+    // Native Capacitor APKs bundle web assets directly and receive in-place APK updates.
+    if (isNativeCapacitorPlatform() || !("serviceWorker" in navigator)) return;
     let registration: ServiceWorkerRegistration | undefined;
 
     const register = async () => {

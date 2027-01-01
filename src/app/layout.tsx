@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import PwaRegister from "@/components/pwa-register";
+import SplashScreenGuard from "@/components/splash-screen-guard";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
@@ -55,6 +56,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <Toaster richColors position="top-right" closeButton />
+          <SplashScreenGuard />
           <PwaRegister />
           {children}
         </ThemeProvider>
