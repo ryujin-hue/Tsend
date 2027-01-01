@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import PwaRegister from "@/components/pwa-register";
 import SplashScreenGuard from "@/components/splash-screen-guard";
+import ApkSplashScreen from "@/components/apk-splash-screen";
 import { ThemeProvider } from "@/components/theme-provider";
+import { APK_DETECTION_SCRIPT } from "@/lib/apk";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
@@ -48,6 +50,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${jakarta.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: APK_DETECTION_SCRIPT }} />
+      </head>
       <body className="font-sans">
         <ThemeProvider
           attribute="class"
@@ -57,6 +62,7 @@ export default function RootLayout({
         >
           <Toaster richColors position="top-right" closeButton />
           <SplashScreenGuard />
+          <ApkSplashScreen />
           <PwaRegister />
           {children}
         </ThemeProvider>

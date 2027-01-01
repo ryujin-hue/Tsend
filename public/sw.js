@@ -1,4 +1,4 @@
-const CACHE_NAME = "tsend-pwa-v3";
+const CACHE_NAME = "tsend-pwa-v4";
 const LOGO_ASSETS = [
   "/brand/tsend-logo-light.svg",
   "/brand/tsend-logo-dark.svg",
@@ -6,7 +6,13 @@ const LOGO_ASSETS = [
   "/brand/tsend-app-icon.svg",
   "/brand/tsend-logo-watermark.svg",
 ];
-const CORE_ASSETS = ["/", "/manifest.json", ...LOGO_ASSETS];
+const CORE_ASSETS = [
+  "/",
+  "/manifest.json",
+  "/fonts/vara.min.js",
+  "/fonts/SatisfySL.json",
+  ...LOGO_ASSETS,
+];
 const STATIC_FILE = /\.(?:js|css|png|jpg|jpeg|webp|svg|woff2?)$/i;
 
 self.addEventListener("install", (event) => {

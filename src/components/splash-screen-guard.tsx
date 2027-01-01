@@ -5,23 +5,35 @@ import { hideNativeSplashScreen, isNativeCapacitorPlatform } from "@/lib/capacit
 
 /**
  * Dismisses the native Capacitor SplashScreen once the root React shell
- * has mounted and painted its first frame. Safe no-op in regular browsers.
+ * has mounted. When `ApkSplashScreen` is about to run its handwriting reveal,
+ * it handles the instant handoff (`hideNativeSplashScreen(0)`) instead.
  */
 export default function SplashScreenGuard() {
   useEffect(() => {
     if (!isNativeCapacitorPlatform()) return;
+
+    // Let ApkSplashScreen perform the zero-flash handoff on first session launch.
+    const isApkHandOff =
+      document.documentElement.classList.contains("is-apk") &&
+      sessionStorage.getItem("apk_splash_shown") !== "1" &&
+      !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+    if (isApkHandOff) {
+      // Absolute failsafe if ApkSplashScreen never fires hide.
+      const guardId = window.setTimeout(() => {
+        void hideNativeSplashScreen(120);
+      }, 2800);
+      return () => window.clearTimeout(guardId);
+    }
 
     let cancelled = false;
     const hide = () => {
       if (!cancelled) void hideNativeSplashScreen(220);
     };
 
-    // Wait one animation frame so the initial UI is painted before fading out.
     const rafId = window.requestAnimationFrame(() => {
       window.setTimeout(hide, 50);
     });
-
-    // Safety fallback in case requestAnimationFrame is throttled during cold start.
     const fallbackId = window.setTimeout(hide, 2500);
 
     return () => {

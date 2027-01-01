@@ -521,8 +521,8 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          {/* PWA Install Card */}
-          <section className="surface-card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          {/* PWA Install Card (hidden in native APK mode) */}
+          <section data-apk-hide="true" className="surface-card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-muted-foreground">
                 <Smartphone className="h-4 w-4" />
