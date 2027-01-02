@@ -67,7 +67,8 @@ function loadLocalVaraScript(): Promise<VaraConstructor | null> {
 
 /**
  * APK-exclusive Handwriting Splash Screen.
- * - Renders only when `html.is-apk` is active and once per browser session.
+ * - Renders only when `data-platform="android"` (`android.css`) is active and once per session.
+ * - Supports tap-to-skip so users are never delayed unnecessarily.
  * - Combines the Tsend Media-Send Prism reveal SVG with Vara.js cursive
  *   handwriting for "TSend" loaded from local `/fonts/vara.min.js` and
  *   `/fonts/SatisfySL.json` (zero external network dependency).
@@ -78,12 +79,14 @@ export default function ApkSplashScreen() {
   const [exiting, setExiting] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const finishedRef = useRef(false);
+  const skipRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     const isApk =
-      document.documentElement.classList.contains("is-apk") || detectIsApk();
+      document.documentElement.getAttribute("data-platform") === "android" ||
+      detectIsApk();
     if (!isApk) return;
 
     const params = new URLSearchParams(window.location.search || "");
@@ -133,6 +136,7 @@ export default function ApkSplashScreen() {
         }, 380);
       }, delayMs);
     };
+    skipRef.current = () => triggerExit(0);
 
     // Absolute safety fallback so the splash can never trap the user.
     fallbackTimer = window.setTimeout(() => triggerExit(0), FALLBACK_EXIT_MS);
@@ -213,7 +217,8 @@ export default function ApkSplashScreen() {
           key="apk-splash-overlay"
           role="status"
           aria-live="polite"
-          aria-label="Memuatkan TSend"
+          aria-label="Memuatkan TSend — ketik untuk langkau"
+          onClick={() => skipRef.current?.()}
           initial={{ opacity: 1 }}
           animate={
             exiting
@@ -222,7 +227,7 @@ export default function ApkSplashScreen() {
           }
           exit={{ opacity: 0, scale: 1.02 }}
           transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-          className={`fixed inset-0 z-[120] flex h-[100dvh] w-full flex-col items-center justify-center bg-background px-6 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] ${
+          className={`fixed inset-0 z-[120] flex h-[100dvh] w-full cursor-pointer flex-col items-center justify-center bg-background px-6 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] ${
             exiting ? "pointer-events-none" : ""
           }`}
         >

@@ -248,18 +248,18 @@ export default function DashboardLayout({
         </a>
 
         {/* Desktop Sidebar */}
-        <aside className="apk-sidebar fixed inset-y-0 left-0 z-40 hidden w-[248px] lg:block">
+        <aside className="android-sidebar fixed inset-y-0 left-0 z-40 hidden w-[248px] lg:block">
           <SidebarBody />
         </aside>
 
         {/* Main Workspace Column */}
-        <div className="apk-workspace flex min-w-0 flex-1 flex-col lg:pl-[248px]">
+        <div className="android-workspace flex min-w-0 flex-1 flex-col lg:pl-[248px]">
           {/* Studio Top Bar */}
           <header className="tsend-topbar sticky top-0 z-30 flex h-[60px] items-center justify-between gap-3 px-3.5 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <Link
                 href="/"
-                className="apk-mobile-logo flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg lg:hidden"
+                className="android-mobile-logo flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg lg:hidden"
                 aria-label="Tsend — Utama"
               >
                 <img src="/brand/tsend-app-icon.svg" alt="Tsend" decoding="async" className="h-9 w-9 object-contain" />
@@ -269,8 +269,8 @@ export default function DashboardLayout({
                 <p className="truncate text-sm font-semibold leading-tight text-foreground">
                   {currentNav.name}
                 </p>
-                <span data-apk-hide="true" className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
-                <p data-apk-hide="true" className="hidden truncate text-xs text-muted-foreground sm:block">
+                <span data-android-hide="true" className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
+                <p data-android-hide="true" className="hidden truncate text-xs text-muted-foreground sm:block">
                   {currentNav.desc}
                 </p>
               </div>
@@ -280,7 +280,7 @@ export default function DashboardLayout({
               <ThemeToggle />
               <Link
                 href="/settings"
-                data-apk-hide="true"
+                data-android-hide="true"
                 className={cn(
                   "hidden h-9 items-center gap-1.5 rounded-lg border px-3 font-mono text-[11px] font-medium transition-colors sm:inline-flex",
                   botStatus.connected
@@ -298,7 +298,7 @@ export default function DashboardLayout({
               </Link>
 
               {currentNav.href !== "/send" && (
-                <Button asChild size="sm" data-apk-hide="true" className="h-9 px-3.5">
+                <Button asChild size="sm" data-android-hide="true" className="h-9 px-3.5">
                   <Link href="/send">
                     <Send className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Hantar</span>
@@ -324,10 +324,10 @@ export default function DashboardLayout({
             </motion.div>
           </main>
 
-          {/* Mobile / APK Fixed Bottom Navigation */}
+          {/* Mobile / Android APK Fixed Bottom Navigation */}
           <nav
             aria-label="Navigasi mudah alih"
-            className="apk-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+            className="android-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
           >
             <div className="mx-auto grid min-h-16 max-w-[820px] grid-cols-5">
               {[
@@ -350,24 +350,19 @@ export default function DashboardLayout({
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
-                    {active &&
-                      (isApk ? (
-                        <motion.span
-                          layoutId="apk-bottom-indicator"
-                          transition={STUDIO_SPRING}
-                          className="absolute inset-x-3 top-0 h-[2.5px] rounded-full bg-primary"
+                    {active && (
+                      <span className="android-top-bar-line absolute inset-x-3 top-0 h-[2px] rounded-full bg-primary" />
+                    )}
+                    <span className="android-nav-icon-pill flex items-center justify-center">
+                      {isApk ? (
+                        <ApkIcon
+                          active={active}
+                          className={cn("h-[22px] w-[22px]", active ? "text-primary" : "text-muted-foreground")}
                         />
                       ) : (
-                        <span className="absolute inset-x-3 top-0 h-[2px] rounded-full bg-primary" />
-                      ))}
-                    {isApk ? (
-                      <ApkIcon
-                        active={active}
-                        className={cn("h-[22px] w-[22px]", active ? "text-primary" : "text-muted-foreground")}
-                      />
-                    ) : (
-                      <item.icon className={cn("h-5 w-5", active ? "text-primary" : "text-muted-foreground")} />
-                    )}
+                        <item.icon className={cn("h-5 w-5", active ? "text-primary" : "text-muted-foreground")} />
+                      )}
+                    </span>
                     <span>{item.label}</span>
                   </Link>
                 );
@@ -383,11 +378,13 @@ export default function DashboardLayout({
                     )}
                     aria-label="Buka menu Lagi"
                   >
-                    {isApk ? (
-                      <ApkMoreIcon active={menuOpen} className="h-[22px] w-[22px]" />
-                    ) : (
-                      <MoreHorizontal className="h-5 w-5" />
-                    )}
+                    <span className="android-nav-icon-pill flex items-center justify-center">
+                      {isApk ? (
+                        <ApkMoreIcon active={menuOpen} className="h-[22px] w-[22px]" />
+                      ) : (
+                        <MoreHorizontal className="h-5 w-5" />
+                      )}
+                    </span>
                     <span>Lagi</span>
                   </Button>
                 </SheetTrigger>

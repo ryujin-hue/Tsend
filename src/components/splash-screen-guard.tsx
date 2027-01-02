@@ -14,7 +14,7 @@ export default function SplashScreenGuard() {
 
     // Let ApkSplashScreen perform the zero-flash handoff on first session launch.
     const isApkHandOff =
-      document.documentElement.classList.contains("is-apk") &&
+      document.documentElement.getAttribute("data-platform") === "android" &&
       sessionStorage.getItem("apk_splash_shown") !== "1" &&
       !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 

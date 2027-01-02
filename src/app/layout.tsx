@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { APK_DETECTION_SCRIPT } from "@/lib/apk";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import "./android.css";
 import { Toaster } from "@/components/ui/sonner";
 
 const jakarta = Plus_Jakarta_Sans({

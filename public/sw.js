@@ -1,4 +1,4 @@
-const CACHE_NAME = "tsend-pwa-v4";
+const CACHE_NAME = "tsend-pwa-v5";
 const LOGO_ASSETS = [
   "/brand/tsend-logo-light.svg",
   "/brand/tsend-logo-dark.svg",

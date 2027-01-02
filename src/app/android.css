@@ -1,0 +1,195 @@
+/* ------------------------------------------------------------------
+   Tsend Android APK Stylesheet (`src/app/android.css`)
+   Strictly scoped to `html[data-platform="android"]`.
+   Activated ONLY inside the native Android APK (Capacitor, WebView,
+   TWA) or via `?android=1` / `?apk=1` preview parameter.
+   Regular desktop/mobile browsers and web PWAs remain untouched.
+   ------------------------------------------------------------------ */
+
+/* Material 3-inspired light tokens for outdoor legibility (WCAG AA+) */
+html[data-platform="android"] {
+  --primary: 199 95% 32%;        /* #046E9F — 5.62:1 on #FFFFFF */
+  --primary-foreground: 0 0% 100%;
+  --accent: 199 88% 93%;         /* #DDF3FD */
+  --accent-foreground: 199 95% 24%; /* #035377 — 7.34:1 on #DDF3FD */
+  --input: 214 20% 56%;          /* #788CA5 — 3.45:1 control boundary */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Preserve high-contrast dark tokens in Android dark mode */
+html[data-platform="android"].dark {
+  --primary: 196 94% 52%;        /* #12BAF8 — 7.92:1 on card */
+  --primary-foreground: 220 35% 7%;
+  --accent: 199 48% 14%;
+  --accent-foreground: 196 92% 72%;
+  --input: 220 16% 34%;
+}
+
+/* Scroll containment & native touch discipline (APK only) */
+html[data-platform="android"] body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Hide desktop/web-only chrome inside Android APK */
+html[data-platform="android"] .tsend-skip-link,
+html[data-platform="android"] [data-android-hide="true"],
+html[data-platform="android"] .android-sidebar {
+  display: none !important;
+}
+
+html[data-platform="android"] .android-workspace {
+  padding-left: 0 !important;
+}
+
+/* Edge-to-edge top app bar with full top/left/right safe-area insets */
+html[data-platform="android"] .tsend-topbar {
+  padding-top: env(safe-area-inset-top);
+  padding-left: max(0.875rem, env(safe-area-inset-left));
+  padding-right: max(0.875rem, env(safe-area-inset-right));
+  height: calc(56px + env(safe-area-inset-top));
+  border-bottom-color: hsl(var(--border) / 0.85);
+}
+
+html[data-platform="android"] .android-mobile-logo {
+  display: flex !important;
+}
+
+/* Main workspace safe-area insets & single-column comfortable max width */
+html[data-platform="android"] .tsend-main {
+  max-width: 820px;
+  padding-top: 1rem;
+  padding-left: max(0.875rem, env(safe-area-inset-left));
+  padding-right: max(0.875rem, env(safe-area-inset-right));
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom)) !important;
+}
+
+/* Placeholder contrast floor (no washed-out 75% opacity in sunlight) */
+html[data-platform="android"] .tsend-main input::placeholder,
+html[data-platform="android"] .tsend-main textarea::placeholder {
+  color: hsl(var(--muted-foreground));
+  opacity: 1;
+}
+
+/* Minimum 48x48dp Android Material 3 touch targets on key controls */
+html[data-platform="android"] [data-testid="theme-toggle"] {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+html[data-platform="android"] .tsend-main button:not([role="switch"]),
+html[data-platform="android"] .tsend-main [role="combobox"],
+html[data-platform="android"] .tsend-main a[class*="min-h-"] {
+  min-height: 48px;
+}
+
+html[data-platform="android"] .tsend-main button[data-size="icon"],
+html[data-platform="android"] .tsend-main button[aria-label*="Padam"],
+html[data-platform="android"] .tsend-main button[aria-label*="Alih"],
+html[data-platform="android"] .tsend-main button[aria-label*="Buang"],
+html[data-platform="android"] .tsend-main button[aria-label*="Semak"],
+html[data-platform="android"] .tsend-main button[aria-label*="Remove"] {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+/* Readable Android Material 3 bottom navigation bar with tonal active pill */
+html[data-platform="android"] .android-bottom-nav {
+  display: block !important;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: hsl(var(--card) / 0.98);
+  border-top-color: hsl(var(--border) / 0.85);
+}
+
+html[data-platform="android"] .android-bottom-nav a,
+html[data-platform="android"] .android-bottom-nav button {
+  min-height: 68px;
+  font-size: 11px;
+  line-height: 1.15;
+  gap: 0.25rem;
+}
+
+html[data-platform="android"] .android-nav-icon-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 30px;
+  border-radius: 9999px;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-platform="android"] .android-bottom-nav a[aria-current="page"] .android-nav-icon-pill {
+  background-color: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
+}
+
+html[data-platform="android"] .android-bottom-nav .android-top-bar-line {
+  display: none !important;
+}
+
+/* Sticky /send action bar respects safe-area insets and hides while typing */
+html[data-platform="android"] .android-send-bar {
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  padding-left: max(0.875rem, env(safe-area-inset-left));
+  padding-right: max(0.875rem, env(safe-area-inset-right));
+  background: hsl(var(--card) / 0.98);
+  box-shadow: 0 -4px 18px hsl(220 26% 7% / 0.08);
+}
+
+html[data-platform="android"].dark .android-send-bar {
+  box-shadow: 0 -4px 18px hsl(220 26% 2% / 0.42);
+}
+
+html[data-platform="android"]:has(input:focus, textarea:focus) .android-send-bar {
+  display: none !important;
+}
+
+/* Bottom-sheet presentation for dialogs on compact Android screens */
+@media (max-width: 640px) {
+  html[data-platform="android"] [role="dialog"]:not([data-sheet="side"]) {
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 88dvh !important;
+    border-radius: 1.25rem 1.25rem 0 0 !important;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)) !important;
+    border-bottom: 0 !important;
+  }
+}
+
+/* Native text-selection rules */
+html[data-platform="android"] button,
+html[data-platform="android"] a,
+html[data-platform="android"] nav,
+html[data-platform="android"] header,
+html[data-platform="android"] [role="tab"],
+html[data-platform="android"] [role="switch"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html[data-platform="android"] input,
+html[data-platform="android"] textarea,
+html[data-platform="android"] code,
+html[data-platform="android"] pre,
+html[data-platform="android"] [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Ensure Vara.js handwriting SVG centers crisply inside its container */
+#apk-handwriting-container > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
