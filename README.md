@@ -18,6 +18,7 @@ Import gambar, video &amp; arkib ZIP, susun mengikut folder, pratonton kapsyen/t
   <img src="https://img.shields.io/badge/Capacitor-6_Android-119EFF?style=flat-square&logo=capacitor&logoColor=white" alt="Capacitor 6 Android" />
   <img src="https://img.shields.io/badge/Cloudflare_Pages-Ready-F38020?style=flat-square&logo=cloudflarepages&logoColor=white" alt="Cloudflare Pages" />
   <img src="https://img.shields.io/github/v/release/ryujin-hue/Tsend?label=APK&style=flat-square&color=10B981" alt="Latest APK Release" />
+  <img src="https://img.shields.io/github/license/ryujin-hue/Tsend?style=flat-square&color=64748b" alt="MIT License" />
 </p>
 
 <p>
@@ -228,6 +229,12 @@ Tsend/
 │   └── lib/                       # Storan lokal, pengesanan APK, bridge Capacitor & Telegram client
 └── tests/e2e/                     # Ujian Playwright (a11y, flows, responsive, theme)
 ```
+
+---
+
+## 📄 Lesen
+
+Projek ini dilesenkan di bawah [Lesen MIT](LICENSE) — © 2026–2027 [ryujin-hue](https://github.com/ryujin-hue).
 
 ---
 
