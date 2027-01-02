@@ -108,7 +108,6 @@ export default function SendPage() {
   const [caption, setCaption] = useState("");
   const [watermarkEnabled, setWatermarkEnabled] = useState(false);
   const [watermarkMode, setWatermarkMode] = useState<"text" | "logo">("text");
-  const [logLogoFailed, setLogLogoFailed] = useState(false);
   const [watermarkText, setWatermarkText] = useState("@username");
   const [watermarkPosition, setWatermarkPosition] = useState<WatermarkSettings["position"]>("bottom-right");
   const [watermarkOpacity, setWatermarkOpacity] = useState(0.65);
@@ -1202,18 +1201,9 @@ export default function SendPage() {
 
               <div className="h-52 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-[#0b1016] p-3 font-mono text-[11px] text-slate-200 scrollbar-thin">
                 <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
-                  {logLogoFailed ? (
-                    <Send className="h-4 w-4 text-sky-400" />
-                  ) : (
-                    <img
-                      src="/brand/tsend-logo-dark.svg"
-                      alt="Tsend"
-                      loading="lazy"
-                      decoding="async"
-                      className="h-5 w-auto object-contain"
-                      onError={() => setLogLogoFailed(true)}
-                    />
-                  )}
+                  <span aria-label="Tsend" className="font-sans text-sm font-extrabold tracking-tight text-white">
+                    T<span className="text-sky-400">send</span>
+                  </span>
                   <span className="text-[10px] tracking-wider text-slate-400">LOG PENGHANTARAN</span>
                 </div>
                 {logs.length === 0 ? (

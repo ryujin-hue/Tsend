@@ -10,7 +10,6 @@ const SIZE = 12;
 type Point = { x: number; y: number };
 
 function SnakeGame() {
-  const [logoFailed, setLogoFailed] = useState(false);
   const initialSnake = [{ x: 4, y: 6 }, { x: 3, y: 6 }, { x: 2, y: 6 }];
   const [snake, setSnake] = useState<Point[]>(initialSnake);
   const [food, setFood] = useState<Point>({ x: 8, y: 6 });
@@ -82,18 +81,10 @@ function SnakeGame() {
     >
       <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
         <div className="flex items-center gap-2.5">
-          {logoFailed ? (
-            <Gamepad2 className="h-5 w-5 text-emerald-400" />
-          ) : (
-            <img
-              src="/brand/tsend-logo-dark.svg"
-              alt="Tsend"
-              loading="lazy"
-              decoding="async"
-              className="h-5 w-auto object-contain"
-              onError={() => setLogoFailed(true)}
-            />
-          )}
+          <span aria-label="Tsend" className="font-sans text-base font-extrabold leading-none tracking-tight text-white">
+            T<span className="text-sky-400">send</span>
+          </span>
+          <span className="h-4 w-px bg-white/15" aria-hidden="true" />
           <div>
             <h2 className="text-sm font-semibold text-white">Snake</h2>
             <p className="text-[11px] text-slate-400">Keyboard atau butang sentuh</p>
