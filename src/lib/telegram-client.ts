@@ -49,6 +49,60 @@ function isRetryableTelegramError(error: TelegramApiResult<unknown>): boolean {
 }
 
 let proxyAvailable: boolean | null = null;
+const activeJobIds = new Set<string>();
+
+function isHtmlPayload(res: Response, bodyText: string): boolean {
+  const ct = (res.headers.get("content-type") || "").toLowerCase();
+  return ct.includes("text/html") || /^\s*<!doctype|^\s*<html/i.test(bodyText);
+}
+
+function redactToken(text: string, botToken: string): string {
+  const token = botToken.trim();
+  let out = text;
+  if (token) out = out.split(token).join("[REDACTED]");
+  return out.replace(/\b\d{5,15}:[A-Za-z0-9_-]{20,}\b/g, "[REDACTED]");
+}
+
+async function parseTelegramResponse<T>(
+  res: Response,
+  botToken: string
+): Promise<TelegramApiResult<T>> {
+  const rawText = await res.text().catch(() => "");
+  if (rawText) {
+    try {
+      const parsed = JSON.parse(rawText) as TelegramApiResult<T>;
+      if (parsed && typeof parsed === "object" && "ok" in parsed) {
+        if (parsed.error_code === undefined && res.status === 429) {
+          parsed.error_code = 429;
+        }
+        if (parsed.error_code === 429 && typeof parsed.parameters?.retry_after !== "number") {
+          const retryHeader = Number(res.headers.get("retry-after") || "");
+          if (Number.isFinite(retryHeader) && retryHeader >= 0) {
+            parsed.parameters = { ...parsed.parameters, retry_after: retryHeader };
+          }
+        }
+        if (typeof parsed.description === "string") {
+          parsed.description = redactToken(parsed.description, botToken);
+        }
+        return parsed;
+      }
+    } catch {
+      // Fall through to descriptive error below.
+    }
+  }
+  if (res.status === 200) {
+    return {
+      ok: false,
+      description:
+        "Pelayan memulangkan respons tidak sah (bukan JSON). Semak sambungan atau tetapan proksi.",
+    };
+  }
+  return {
+    ok: false,
+    error_code: res.status,
+    description: `Ralat sambungan Telegram (HTTP ${res.status}).`,
+  };
+}
 
 async function callTelegram<T>(
   botToken: string,
@@ -58,6 +112,7 @@ async function callTelegram<T>(
     query?: string;
     jsonBody?: Record<string, unknown>;
     formData?: FormData;
+    buildFormData?: () => FormData;
   } = {}
 ): Promise<TelegramApiResult<T>> {
   const token = botToken.trim();
@@ -67,6 +122,7 @@ async function callTelegram<T>(
 
   const httpMethod = options.httpMethod ?? "POST";
   const query = options.query ? `?${options.query}` : "";
+  const isIdempotentRead = httpMethod === "GET";
 
   const tryFetch = async (url: string, useHeaderToken: boolean) => {
     const headers: Record<string, string> = {};
@@ -74,7 +130,9 @@ async function callTelegram<T>(
 
     let body: BodyInit | undefined;
     if (httpMethod === "POST") {
-      if (options.formData) {
+      if (options.buildFormData) {
+        body = options.buildFormData();
+      } else if (options.formData) {
         body = options.formData;
       } else if (options.jsonBody) {
         headers["Content-Type"] = "application/json";
@@ -95,27 +153,43 @@ async function callTelegram<T>(
     try {
       const candidate = await tryFetch(`/api/telegram/${method}${query}`, true);
       if (candidate.status === 404 || candidate.status === 405) {
+        // Route genuinely does not exist on this host; safe to fall back.
         proxyAvailable = false;
       } else {
-        proxyAvailable = true;
-        res = candidate;
+        // Check for HTML SPA fallback (200 text/html) which never reached Telegram.
+        const cloneText = await candidate.clone().text().catch(() => "");
+        if (isHtmlPayload(candidate, cloneText)) {
+          proxyAvailable = false;
+        } else {
+          proxyAvailable = true;
+          res = candidate;
+        }
       }
-    } catch {
-      proxyAvailable = false;
+    } catch (err) {
+      // Never auto-resend a non-idempotent POST directly after a network error:
+      // Telegram may already have accepted the upload, which causes duplicates.
+      if (!isIdempotentRead) {
+        const msg = err instanceof Error ? redactToken(err.message, token) : "Ralat rangkaian";
+        return {
+          ok: false,
+          description: `Sambungan terputus semasa menghantar (${msg}). Semak group sebelum cuba semula untuk elak mesej berganda.`,
+        };
+      }
+      // For GET checks only, fall back for this call without permanently disabling the proxy.
     }
   }
 
-  // Direct Telegram Bot API (native APK mode, local dev, or fallback)
+  // Direct Telegram Bot API (native APK mode, hosts without Functions, or idempotent GET fallback)
   if (!res) {
-    res = await tryFetch(`https://api.telegram.org/bot${token}/${method}${query}`, false);
+    try {
+      res = await tryFetch(`https://api.telegram.org/bot${token}/${method}${query}`, false);
+    } catch (err) {
+      const msg = err instanceof Error ? redactToken(err.message, token) : "Ralat rangkaian";
+      return { ok: false, description: `Tidak dapat menghubungi Telegram: ${msg}` };
+    }
   }
 
-  const data = (await res.json().catch(() => ({
-    ok: false,
-    description: `HTTP ${res.status}`,
-  }))) as TelegramApiResult<T>;
-
-  return data;
+  return parseTelegramResponse<T>(res, token);
 }
 
 export async function verifyBotToken(botToken: string): Promise<BotInfoResponse> {
@@ -137,7 +211,7 @@ export async function verifyBotToken(botToken: string): Promise<BotInfoResponse>
   } catch (err) {
     return {
       connected: false,
-      error: err instanceof Error ? err.message : "Gagal menyemak token",
+      error: err instanceof Error ? redactToken(err.message, botToken) : "Gagal menyemak token",
     };
   }
 }
@@ -206,20 +280,25 @@ export async function sendFileToTopic(
     /^image\/(jpeg|png)$/.test(file.type) && file.size <= 10 * 1024 * 1024;
   const sendAsVideo = file.type === "video/mp4";
   const method = sendAsPhoto ? "sendPhoto" : sendAsVideo ? "sendVideo" : "sendDocument";
-  const formData = new FormData();
-  formData.append("chat_id", chatId);
-  if (messageThreadId !== null) formData.append("message_thread_id", String(messageThreadId));
-  formData.append(sendAsPhoto ? "photo" : sendAsVideo ? "video" : "document", file, file.name);
+  const field = sendAsPhoto ? "photo" : sendAsVideo ? "video" : "document";
   const cleanCaption = (caption || "").slice(0, 1024);
-  if (cleanCaption) {
-    formData.append("caption", cleanCaption);
-    formData.append("parse_mode", "HTML");
-  }
+
+  const buildFormData = () => {
+    const formData = new FormData();
+    formData.append("chat_id", chatId);
+    if (messageThreadId !== null) formData.append("message_thread_id", String(messageThreadId));
+    formData.append(field, file, file.name);
+    if (cleanCaption) {
+      formData.append("caption", cleanCaption);
+      formData.append("parse_mode", "HTML");
+    }
+    return formData;
+  };
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     const res = await callTelegram<{ message_id: number }>(botToken, method, {
       httpMethod: "POST",
-      formData,
+      buildFormData,
     });
     if (res.ok && res.result?.message_id) return res.result.message_id;
     const retryDelay = getRetryDelay(res);
@@ -250,7 +329,16 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise<Blob> {
-  if (!blob.type.startsWith("image/") || !settings?.enabled || (settings.mode !== "logo" && !settings.text.trim()) || typeof document === "undefined") return blob;
+  // Never flatten animated GIFs.
+  if (
+    !blob.type.startsWith("image/") ||
+    blob.type === "image/gif" ||
+    !settings?.enabled ||
+    (settings.mode !== "logo" && !settings.text.trim()) ||
+    typeof document === "undefined"
+  ) {
+    return blob;
+  }
   const bitmap = await createImageBitmap(blob);
   try {
     const canvas = document.createElement("canvas");
@@ -302,8 +390,17 @@ async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise
       context.shadowBlur = Math.max(2, fontSize * 0.15);
       context.fillText(settings.text, x, y);
     }
+    const outputMime = blob.type === "image/png" ? "image/png" : "image/jpeg";
+    const quality = outputMime === "image/png" ? undefined : 0.92;
     return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Gagal menghasilkan imej tera air.")), "image/jpeg", 0.92);
+      canvas.toBlob(
+        (result) =>
+          result
+            ? resolve(result)
+            : reject(new Error("Gagal menghasilkan imej tera air.")),
+        outputMime,
+        quality
+      );
     });
   } finally {
     bitmap.close();
@@ -311,7 +408,12 @@ async function applyWatermark(blob: Blob, settings?: WatermarkSettings): Promise
 }
 
 function toUploadFile(blob: Blob, fileName: string): File {
-  const name = blob.type === "image/jpeg" ? fileName.replace(/\.[^.]+$/, "") + ".jpg" : fileName;
+  const name =
+    blob.type === "image/jpeg"
+      ? fileName.replace(/\.[^.]+$/, "") + ".jpg"
+      : blob.type === "image/png"
+      ? fileName.replace(/\.[^.]+$/, "") + ".png"
+      : fileName;
   return new File([blob], name, { type: blob.type || "application/octet-stream" });
 }
 
@@ -322,9 +424,12 @@ function expandCaption(template: string, fileName: string, index: number): strin
   return template.replace(/\{filename\}/g, filename).replace(/\{index\}/g, String(index)).replace(/\{date\}/g, formattedDate);
 }
 
-/** Choose the Telegram method that matches the real media type. */
-function telegramMethodForMime(mimeType: string): "sendPhoto" | "sendVideo" | "sendDocument" {
-  if (mimeType === "image/jpeg" || mimeType === "image/png") return "sendPhoto";
+/** Choose the Telegram method that matches the real media type and size limit. */
+function telegramMethodForMime(mimeType: string, fileSize?: number): "sendPhoto" | "sendVideo" | "sendDocument" {
+  if (mimeType === "image/jpeg" || mimeType === "image/png") {
+    if (typeof fileSize === "number" && fileSize > 10 * 1024 * 1024) return "sendDocument";
+    return "sendPhoto";
+  }
   if (mimeType === "video/mp4") return "sendVideo";
   return "sendDocument";
 }
@@ -352,6 +457,11 @@ export async function executeSendJob(
     onlyFailed?: boolean;
   }
 ): Promise<SendJobItem> {
+  if (activeJobIds.has(initialJob.id)) {
+    return initialJob;
+  }
+  activeJobIds.add(initialJob.id);
+  try {
   cancelRequestedJobs.delete(initialJob.id);
   try {
     if (typeof window !== "undefined") window.localStorage.removeItem(cancelStorageKey(initialJob.id));
@@ -508,12 +618,8 @@ export async function executeSendJob(
     });
 
     try {
-      const formData = new FormData();
-      formData.append("chat_id", batch[0].groupChatId);
-      if (batch[0].messageThreadId != null) {
-        formData.append("message_thread_id", String(batch[0].messageThreadId));
-      }
-      const media = [];
+      const preparedFiles: Array<{ fieldName: string; file: File }> = [];
+      const media: Array<Record<string, unknown>> = [];
 
       for (let idx = 0; idx < batch.length; idx++) {
         const rec = batch[idx];
@@ -524,7 +630,7 @@ export async function executeSendJob(
         const fieldName = `file${idx}`;
         const uploadBlob = await applyWatermark(img.blob, job.watermark);
         const uploadFile = toUploadFile(uploadBlob, img.safeFileName || img.fileName);
-        formData.append(fieldName, uploadFile, uploadFile.name);
+        preparedFiles.push({ fieldName, file: uploadFile });
         const itemCaption =
           idx === 0
             ? (job.caption ? expandCaption(job.caption, rec.imageName, job.records.findIndex((item) => item.id === rec.id) + 1) : img.caption || undefined)
@@ -537,17 +643,30 @@ export async function executeSendJob(
         setMediaState(rec.imageId, "uploading", 60);
       }
 
+      // Build fresh FormData on every attempt to avoid empty/corrupt multipart bodies on retry.
+      const buildFormData = () => {
+        const fd = new FormData();
+        fd.append("chat_id", batch[0].groupChatId);
+        if (batch[0].messageThreadId != null) {
+          fd.append("message_thread_id", String(batch[0].messageThreadId));
+        }
+        for (const item of preparedFiles) {
+          fd.append(item.fieldName, item.file, item.file.name);
+        }
+        fd.append("media", JSON.stringify(media));
+        return fd;
+      };
+
       // Stop before starting a new Telegram request if cancellation arrived during file preparation.
       if (shouldCancel()) return;
       updateJob(job);
       options.onUpdate(jobSnapshot());
-      formData.append("media", JSON.stringify(media));
       let res: TelegramApiResult<Array<{ message_id: number }>> | null = null;
       while (!shouldCancel()) {
         res = await callTelegram<Array<{ message_id: number }>>(
           botToken,
           "sendMediaGroup",
-          { httpMethod: "POST", formData }
+          { httpMethod: "POST", buildFormData }
         );
         if (res.ok || !isRetryableTelegramError(res)) break;
         const canContinue = await waitForTelegramRateLimit(res, "album");
@@ -625,14 +744,14 @@ export async function executeSendJob(
           lastError = `Gambar "${rec.imageName}" tidak dijumpai dalam pelayar.`;
           break;
         }
-        const method = telegramMethodForMime(img.mimeType);
+        const uploadBlob = await applyWatermark(img.blob, job.watermark);
+        const uploadFile = toUploadFile(uploadBlob, img.safeFileName || img.fileName);
+        const method = telegramMethodForMime(uploadFile.type || img.mimeType, uploadFile.size);
         const formData = new FormData();
         formData.append("chat_id", rec.groupChatId);
         if (rec.messageThreadId != null) {
           formData.append("message_thread_id", String(rec.messageThreadId));
         }
-        const uploadBlob = await applyWatermark(img.blob, job.watermark);
-        const uploadFile = toUploadFile(uploadBlob, img.safeFileName || img.fileName);
         const field = method === "sendPhoto" ? "photo" : method === "sendVideo" ? "video" : "document";
         formData.append(field, uploadFile, uploadFile.name);
         const caption = job.caption
@@ -687,7 +806,12 @@ export async function executeSendJob(
       rec.retryCount += attempt;
       rec.updatedAt = new Date().toISOString();
       rec.progress = 100;
-      await updateImagesStatus([rec.imageId], "failed");
+      const anyOtherSent = job.records.some(
+        (other) => other.imageId === rec.imageId && other.id !== rec.id && other.status === "sent"
+      );
+      if (!anyOtherSent) {
+        await updateImagesStatus([rec.imageId], "failed");
+      }
     }
 
     refreshMediaStatus(rec.imageId);
@@ -744,4 +868,7 @@ export async function executeSendJob(
     if (typeof window !== "undefined") window.localStorage.removeItem(cancelStorageKey(job.id));
   } catch { /* Ignore unavailable storage. */ }
   return job;
+  } finally {
+    activeJobIds.delete(initialJob.id);
+  }
 }

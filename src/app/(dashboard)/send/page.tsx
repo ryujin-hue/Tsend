@@ -37,7 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn, formatFileSize } from "@/lib/utils";
+import { cn, formatFileSize, isVideoMedia } from "@/lib/utils";
 import { toast } from "sonner";
 import { getStoredBotToken } from "@/lib/client-token";
 import {
@@ -128,6 +128,7 @@ export default function SendPage() {
     totalSeconds: number;
   } | null>(null);
   const cancelRef = useRef(false);
+  const sendingRef = useRef(false);
   const imagesRef = useRef<ImageItem[]>([]);
   const logEndRef = useRef<HTMLDivElement>(null);
 
@@ -276,6 +277,7 @@ export default function SendPage() {
   }, [activeJob]);
 
   const handleStart = async () => {
+    if (sendingRef.current) return;
     const token = getStoredBotToken();
     if (!token) {
       toast.error("Masukkan Telegram Bot Token anda di halaman Settings dahulu.");
@@ -285,6 +287,7 @@ export default function SendPage() {
       toast.error("Pilih sekurang-kurangnya 1 media dan 1 group.");
       return;
     }
+    sendingRef.current = true;
 
     const pickedImages = selectedImages
       .map((id) => images.find((image) => image.id === id))
@@ -370,6 +373,7 @@ export default function SendPage() {
     } finally {
       uiFlusher.flush();
       setRateLimit(null);
+      sendingRef.current = false;
       setSending(false);
       setCancelRequested(false);
     }
@@ -381,7 +385,7 @@ export default function SendPage() {
         {orderedImages.length > 0 && (
           <div className="mb-2 grid grid-cols-2 gap-1">
             {orderedImages.slice(0, albumSize).map((image) => {
-              const isVideo = image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName);
+              const isVideo = isVideoMedia(image.mimeType, image.fileName);
               return (
                 <div key={image.id} className="relative aspect-square overflow-hidden rounded-md bg-muted">
                   {isVideo ? (
@@ -610,7 +614,7 @@ export default function SendPage() {
                 <div className="grid max-h-80 grid-cols-3 gap-2.5 overflow-y-auto pr-1 scrollbar-thin sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6">
                   {filteredImages.map((img) => {
                     const active = selectedImageSet.has(img.id);
-                    const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
+                    const isVideo = isVideoMedia(img.mimeType, img.fileName);
                     const showPoster = isVideo && Boolean(img.hasThumbnail);
                     return (
                       <button
@@ -694,7 +698,7 @@ export default function SendPage() {
                   >
                     <Badge className="font-mono tabular-nums">{index + 1}</Badge>
                     <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded bg-muted">
-                      {image.mimeType.startsWith("video/") || /\.mp4$/i.test(image.fileName) ? (
+                      {isVideoMedia(image.mimeType, image.fileName) ? (
                         image.hasThumbnail ? (
                           <img src={image.thumbnailUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                         ) : (

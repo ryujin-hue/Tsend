@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { STUDIO_EASE } from "@/components/motion-primitives";
-import { cn, formatFileSize } from "@/lib/utils";
+import { cn, formatFileSize, isVideoMedia } from "@/lib/utils";
 import { toast } from "sonner";
 import { ALLOWED_ACCEPT, ALLOWED_TYPES, MAX_BATCH_FILES, MAX_FILE_SIZE, MAX_SESSION_BYTES, MAX_VIDEO_SIZE } from "@/lib/config";
 import { addImageFiles, type MediaQueueUpdate } from "@/lib/local-store";
@@ -117,9 +117,11 @@ export default function UploadPage() {
       checks.map(async (entry) => ({ ...entry, ok: Boolean(await detectFileMedia(entry.file)) }))
     ).then((results) => {
       const invalid = results.filter((entry) => !entry.ok);
+      const checkedIds = new Set(checks.map((entry) => entry.id));
       const invalidIds = new Set(invalid.map((entry) => entry.id));
       setFiles((prev) =>
         prev.map((item) => {
+          if (!checkedIds.has(item.id)) return item;
           if (invalidIds.has(item.id)) {
             return {
               ...item,
@@ -139,15 +141,16 @@ export default function UploadPage() {
   };
 
   const removeFile = (id: string) => {
-    setFiles((prev) => {
-      const target = prev.find((f) => f.id === id);
-      if (target) URL.revokeObjectURL(target.preview);
-      return prev.filter((f) => f.id !== id);
-    });
+    const next = filesRef.current.filter((f) => f.id !== id);
+    const target = filesRef.current.find((f) => f.id === id);
+    if (target) URL.revokeObjectURL(target.preview);
+    filesRef.current = next;
+    setFiles(next);
   };
 
   const clearQueue = () => {
-    for (const f of files) URL.revokeObjectURL(f.preview);
+    for (const f of filesRef.current) URL.revokeObjectURL(f.preview);
+    filesRef.current = [];
     setFiles([]);
     setProgress(0);
   };
@@ -446,12 +449,12 @@ export default function UploadPage() {
               {
                 key: "images",
                 title: "Pictures / Images",
-                items: files.filter((item) => !item.file.type.startsWith("video/") && !/\.mp4$/i.test(item.file.name)),
+                items: files.filter((item) => !isVideoMedia(item.file.type, item.file.name)),
               },
               {
                 key: "videos",
                 title: "Videos",
-                items: files.filter((item) => item.file.type.startsWith("video/") || /\.mp4$/i.test(item.file.name)),
+                items: files.filter((item) => isVideoMedia(item.file.type, item.file.name)),
               },
             ]).map((group) => group.items.length > 0 && (
               <section key={group.key} className="space-y-2.5">

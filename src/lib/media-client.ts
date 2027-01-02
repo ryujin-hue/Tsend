@@ -6,6 +6,7 @@ import {
   type MediaValidationResult,
 } from "../../shared/media-security.mjs";
 import { getWorkspaceHeaders } from "./client-token";
+import { isNativeCapacitorPlatform } from "./capacitor";
 
 export class MediaValidationError extends Error {
   status: number;
@@ -25,6 +26,9 @@ export async function detectFileMedia(blob: Blob): Promise<DetectedMedia | null>
 }
 
 export async function validateMediaOnServer(blob: Blob): Promise<MediaValidationResult["media"] | null> {
+  // Native Capacitor APK does not host Cloudflare Pages Functions.
+  if (isNativeCapacitorPlatform()) return null;
+
   let res: Response;
   try {
     res = await fetch("/api/media/validate", {
@@ -39,15 +43,31 @@ export async function validateMediaOnServer(blob: Blob): Promise<MediaValidation
     throw new MediaValidationError("Pelayar tidak dapat menghubungi pelayan pengesahan fail.", 0, "NETWORK_ERROR");
   }
 
-  // Local `next dev` has no Pages Functions; the client-side magic check still applies.
+  // Local `next dev`, static hosts, or SPA fallbacks have no Pages Functions;
+  // the client-side magic-byte check still applies.
   if (res.status === 404 || res.status === 405 || res.status === 501) return null;
 
-  const data = (await res.json().catch(() => null)) as
-    | (MediaValidationResult & { ok: boolean })
-    | null;
+  const contentType = (res.headers.get("content-type") || "").toLowerCase();
+  const rawText = await res.text().catch(() => "");
+  if (contentType.includes("text/html") || /^\s*<!doctype|^\s*<html/i.test(rawText)) {
+    return null;
+  }
+
+  let data: (MediaValidationResult & { ok: boolean }) | null = null;
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText) as MediaValidationResult & { ok: boolean };
+    } catch {
+      data = null;
+    }
+  }
+
   if (!res.ok || !data?.ok) {
     throw new MediaValidationError(
-      data?.description || `Pengesahan fail gagal (HTTP ${res.status}).`,
+      data?.description ||
+        (res.status === 200
+          ? "Respons pengesahan pelayan tidak sah. Semak fail dan cuba semula."
+          : `Pengesahan fail gagal (HTTP ${res.status}).`),
       res.status,
       data?.code || "VALIDATION_FAILED"
     );
@@ -99,7 +119,10 @@ async function optimizeLargeImage(file: File): Promise<File> {
           quality
         );
       });
-      if (blob.type !== outputType) throw new Error("Pelayar tidak dapat mengekalkan format imej asal.");
+      if (blob.type !== outputType) {
+        if (outputType === "image/webp") return file;
+        throw new Error("Pelayar tidak dapat mengekalkan format imej asal.");
+      }
       if (!bestBlob || blob.size < bestBlob.size) bestBlob = blob;
       if (blob.size <= 10 * 1024 * 1024) {
         bestBlob = blob;
@@ -171,6 +194,11 @@ async function sanitizeImage(
       );
     });
     if (clean.type !== mimeType) {
+      // Some Android WebViews cannot encode WebP from canvas and fall back to PNG.
+      // Keep the magic-byte-verified WebP blob rather than rejecting a valid image.
+      if (mimeType === "image/webp") {
+        return { blob, thumbnailBlob, width, height };
+      }
       throw new MediaValidationError("Pelayar tidak dapat mengekalkan format imej asal.", 415, "UNSUPPORTED_MEDIA");
     }
     return { blob: clean, thumbnailBlob, width, height };

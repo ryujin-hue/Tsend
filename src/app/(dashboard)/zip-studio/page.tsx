@@ -256,6 +256,7 @@ export default function ZipStudioPage() {
   const [arcadeOpen, setArcadeOpen] = useState(false);
   const [draggingZip, setDraggingZip] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     setGroups(getGroups().filter((group) => group.isActive));
@@ -348,6 +349,7 @@ export default function ZipStudioPage() {
   };
 
   const handleSend = async () => {
+    if (sendingRef.current) return;
     const token = getStoredBotToken();
     if (!token) {
       toast.error("Sambungkan Bot Token di Settings dahulu.");
@@ -362,6 +364,7 @@ export default function ZipStudioPage() {
       return;
     }
 
+    sendingRef.current = true;
     setBusy(true);
     setStage("sending");
     setProgress(0);
@@ -395,6 +398,7 @@ export default function ZipStudioPage() {
             const message = error instanceof Error ? error.message : "Gagal mencipta Topic.";
             setLogs((current) => [`Topic "${folder}" gagal dicipta: ${message}`, ...current].slice(0, 30));
             setBusy(false);
+            sendingRef.current = false;
             setStage("idle");
             toast.error(message);
             return;
@@ -427,6 +431,7 @@ export default function ZipStudioPage() {
         await new Promise((resolve) => window.setTimeout(resolve, 900));
       }
     }
+    sendingRef.current = false;
     setBusy(false);
     setStage("idle");
     setLogs((current) => [`Selesai: ${successCount} berjaya, ${failedNames.length} gagal.`, ...current]);

@@ -21,3 +21,8 @@ export function formatDate(date: string | Date) {
 export function timeAgo(date: string | Date) {
   return formatDistanceToNow(new Date(date), { addSuffix: true });
 }
+
+export function isVideoMedia(mimeType?: string | null, fileName?: string | null): boolean {
+  if (mimeType && mimeType.toLowerCase().startsWith("video/")) return true;
+  return Boolean(fileName && /\.(?:mp4|mov|webm)$/i.test(fileName));
+}

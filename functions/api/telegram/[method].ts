@@ -27,7 +27,7 @@ const MAX_MULTIPART_BYTES_LIMIT = MAX_MULTIPART_BYTES;
 
 // Best-effort per-isolate limits. Use Cloudflare WAF / KV for global limits.
 const generalLimiter = createSlidingWindowLimiter({ limit: 300, windowMs: 60_000 });
-const mediaLimiter = createSlidingWindowLimiter({ limit: 60, windowMs: 60_000 });
+const mediaLimiter = createSlidingWindowLimiter({ limit: 120, windowMs: 60_000 });
 
 interface PagesContext {
   request: Request;
@@ -131,13 +131,7 @@ async function validateMediaForm(
       return { ok: false, status: 415, description: "Album hanya menerima gambar JPEG/PNG atau video MP4." };
     }
 
-    const limit =
-      isPhotoMethod || detected.fileType === "image"
-        ? Math.min(MAX_IMAGE_BYTES, MAX_VIDEO_BYTES)
-        : MAX_VIDEO_BYTES;
-    const effectiveLimit = isPhotoMethod || isAlbum || method === "sendDocument"
-      ? detected.fileType === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES
-      : limit;
+    const effectiveLimit = detected.fileType === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
     if (blob.size > effectiveLimit) {
       return { ok: false, status: 413, description: "Saiz fail melebihi had yang dibenarkan." };
     }
@@ -248,10 +242,31 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     const upstream = await fetch(telegramUrl, init);
     const bodyText = await upstream.text();
+    const upstreamType = (upstream.headers.get("content-type") || "").toLowerCase();
+
+    if (
+      upstreamType.includes("text/html") ||
+      /^\s*<!doctype|^\s*<html/i.test(bodyText)
+    ) {
+      return jsonResponse(
+        request,
+        {
+          ok: false,
+          description: "Telegram memulangkan respons tidak sah. Cuba semula sebentar lagi.",
+        },
+        502
+      );
+    }
+
+    const extraHeaders: Record<string, string> = {};
+    const retryAfter = upstream.headers.get("retry-after");
+    if (retryAfter) extraHeaders["Retry-After"] = retryAfter;
+    const headers = responseHeaders(request);
+    for (const [k, v] of Object.entries(extraHeaders)) headers.set(k, v);
 
     return new Response(bodyText, {
       status: upstream.status,
-      headers: responseHeaders(request),
+      headers,
     });
   } catch {
     return jsonResponse(

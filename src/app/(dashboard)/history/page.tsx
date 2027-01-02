@@ -42,6 +42,7 @@ export default function HistoryPage() {
   const [selectedJob, setSelectedJob] = useState<SendJobItem | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const retryingRef = useRef<string | null>(null);
 
   const signatureRef = useRef("");
   const load = () => {
@@ -137,11 +138,13 @@ export default function HistoryPage() {
   };
 
   const handleRetry = async (job: SendJobItem) => {
+    if (retryingRef.current) return;
     const token = getStoredBotToken();
     if (!token) {
       toast.error("Masukkan Telegram Bot Token anda di halaman Settings dahulu.");
       return;
     }
+    retryingRef.current = job.id;
     setRetryingId(job.id);
     try {
       await executeSendJob(job, token, {
@@ -154,6 +157,7 @@ export default function HistoryPage() {
       });
       toast.success("Cuba semula selesai");
     } finally {
+      retryingRef.current = null;
       setRetryingId(null);
       load();
     }

@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { STUDIO_EASE } from "@/components/motion-primitives";
-import { cn, formatFileSize } from "@/lib/utils";
+import { cn, formatFileSize, isVideoMedia } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   deleteImages,
@@ -96,7 +96,7 @@ export default function GalleryPage() {
         img.fileName.toLowerCase().includes(q) ||
         (img.caption ?? "").toLowerCase().includes(q);
       const matchStatus = status === "all" || img.status === status;
-      const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
+      const isVideo = isVideoMedia(img.mimeType, img.fileName);
       const matchType = mediaType === "all" || (mediaType === "videos" ? isVideo : !isVideo);
       const matchFolder =
         folderFilter === "all" ||
@@ -117,7 +117,7 @@ export default function GalleryPage() {
   const counts = useMemo(() => {
     let videos = 0;
     for (const item of items) {
-      if (item.mimeType.startsWith("video/") || /\.mp4$/i.test(item.fileName)) videos += 1;
+      if (isVideoMedia(item.mimeType, item.fileName)) videos += 1;
     }
     return { all: items.length, videos, images: items.length - videos };
   }, [items]);
@@ -424,7 +424,7 @@ export default function GalleryPage() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {filtered.map((img, idx) => {
             const isSelected = selectedSet.has(img.id);
-            const isVideo = img.mimeType.startsWith("video/") || /\.mp4$/i.test(img.fileName);
+            const isVideo = isVideoMedia(img.mimeType, img.fileName);
             const showPoster = isVideo && Boolean(img.hasThumbnail);
             return (
               <motion.div
