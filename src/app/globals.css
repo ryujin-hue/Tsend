@@ -60,14 +60,16 @@
   }
 
   html {
-    scroll-behavior: smooth;
-    overflow-x: hidden;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
-    overflow-x: hidden;
+    overflow-x: clip;
+    min-height: 100dvh;
+    -webkit-overflow-scrolling: touch;
     @apply antialiased;
   }
 
@@ -352,7 +354,10 @@
    APK / WebView / TWA / Standalone Native Mode (`html.is-apk`)
    Scoped strictly to `html.is-apk` so regular web view stays intact.
    ------------------------------------------------------------------ */
-html.is-apk,
+html.is-apk {
+  -webkit-tap-highlight-color: transparent;
+}
+
 html.is-apk body {
   overscroll-behavior-y: contain;
   -webkit-tap-highlight-color: transparent;

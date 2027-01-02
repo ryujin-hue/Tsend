@@ -242,7 +242,7 @@ export default function DashboardLayout({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="tsend-app flex min-h-screen overflow-x-hidden text-foreground">
+      <div className="tsend-app flex min-h-[100dvh] overflow-x-clip text-foreground">
         <a href="#main-content" className="tsend-skip-link">
           Langkau ke kandungan utama
         </a>
@@ -315,9 +315,9 @@ export default function DashboardLayout({
           >
             <motion.div
               key={pathname}
-              initial={{ opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className="min-w-0"
             >
               {children}

@@ -113,6 +113,10 @@ export default function ApkSplashScreen() {
     // animated handwriting overlay with zero double fade.
     void hideNativeSplashScreen(0);
 
+    // Also clear any leftover scroll locks before revealing the app.
+    document.documentElement.style.overflow = "";
+    document.body.style.overflow = "";
+
     let unmounted = false;
     let exitTimer: number | undefined;
     let unmountTimer: number | undefined;
@@ -194,6 +198,8 @@ export default function ApkSplashScreen() {
       window.clearTimeout(exitTimer);
       window.clearTimeout(unmountTimer);
       window.clearTimeout(fallbackTimer);
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
       if (containerRef.current) {
         containerRef.current.innerHTML = "";
       }
