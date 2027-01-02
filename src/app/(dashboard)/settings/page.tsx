@@ -32,8 +32,13 @@ import {
   clearStoredBotToken,
   getStoredBotToken,
   getStoredTelegramId,
+  getTokenStorageMode,
+  isValidBotTokenFormat,
+  maskBotToken,
   setStoredBotToken,
   setStoredTelegramId,
+  setTokenStorageMode,
+  type TokenStorageMode,
 } from "@/lib/client-token";
 import {
   clearAllImages,
@@ -55,6 +60,7 @@ interface BeforeInstallPromptEvent extends Event {
 export default function SettingsPage() {
   const [tokenInput, setTokenInput] = useState("");
   const [savedToken, setSavedToken] = useState("");
+  const [tokenMode, setTokenMode] = useState<TokenStorageMode>("local");
   const [showToken, setShowToken] = useState(false);
   const [telegramId, setTelegramId] = useState("");
   const [botInfo, setBotInfo] = useState<BotInfoResponse>({ connected: false });
@@ -108,6 +114,7 @@ export default function SettingsPage() {
     window.addEventListener("appinstalled", handleInstalled);
     if (window.matchMedia("(display-mode: standalone)").matches) setInstallSupported(false);
     const existing = getStoredBotToken();
+    setTokenMode(getTokenStorageMode());
     setSavedToken(existing);
     setTelegramId(getStoredTelegramId());
     const prefs = getPreferences();
@@ -138,7 +145,11 @@ export default function SettingsPage() {
       toast.error("Sila masukkan Telegram Bot API Token anda.");
       return;
     }
-    setStoredBotToken(trimmed);
+    if (!isValidBotTokenFormat(trimmed)) {
+      toast.error("Format Bot Token tidak sah. Contoh: 123456789:AAH...");
+      return;
+    }
+    setStoredBotToken(trimmed, tokenMode);
     setSavedToken(trimmed);
     setTokenInput("");
     setChecking(true);
@@ -153,6 +164,17 @@ export default function SettingsPage() {
     } finally {
       setChecking(false);
     }
+  };
+
+  const handleToggleTokenMode = (sessionOnly: boolean) => {
+    const nextMode: TokenStorageMode = sessionOnly ? "session" : "local";
+    setTokenMode(nextMode);
+    setTokenStorageMode(nextMode);
+    toast.success(
+      sessionOnly
+        ? "Token akan dipadam automatik apabila tab/aplikasi ditutup."
+        : "Token disimpan secara kekal dalam pelayar ini."
+    );
   };
 
   const handleClearToken = () => {
@@ -182,6 +204,10 @@ export default function SettingsPage() {
 
   const handleImportBackup = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("Fail sandaran terlalu besar (maksimum 2MB).");
+      return;
+    }
     try {
       const parsed: unknown = JSON.parse(await file.text());
       importWorkspaceBackup(parsed);
@@ -400,9 +426,31 @@ export default function SettingsPage() {
               <p className="flex items-start gap-1.5 pt-0.5 text-xs text-muted-foreground">
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
                 <span>
-                  Token hanya disimpan dalam <code className="rounded bg-muted px-1 font-mono text-[11px]">localStorage</code> pelayar anda dan tidak pernah dikongsi.
+                  Token hanya disimpan dalam{" "}
+                  <code className="rounded bg-muted px-1 font-mono text-[11px]">
+                    {tokenMode === "session" ? "sessionStorage" : "localStorage"}
+                  </code>{" "}
+                  pelayar anda dan tidak pernah dikongsi.
+                  {savedToken && (
+                    <span className="ml-1 inline-block font-mono text-[11px] text-foreground/80">
+                      ({maskBotToken(savedToken)})
+                    </span>
+                  )}
                 </span>
               </p>
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-foreground">Mod sesi sahaja (lebih selamat)</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Simpan token dalam sessionStorage supaya dipadam automatik apabila tab ditutup.
+                  </p>
+                </div>
+                <Switch
+                  checked={tokenMode === "session"}
+                  onCheckedChange={handleToggleTokenMode}
+                  aria-label="Mod sesi sahaja untuk Bot Token"
+                />
+              </div>
             </div>
 
             {/* Telegram ID */}

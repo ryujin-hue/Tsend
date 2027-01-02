@@ -405,6 +405,13 @@ export function getJobById(id: string): SendJobItem | null {
   return getJobs().find((j) => j.id === id) ?? null;
 }
 
+function escapeCsvCell(value: unknown): string {
+  const str = String(value ?? "");
+  // Neutralize spreadsheet formula injection when opened in Excel/Sheets.
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportJobsCsv(): string {
   const jobs = getJobs();
   const headers = ["Date", "JobID", "Image", "Group", "ChatID", "Type", "Status", "TelegramMsgId", "Error"];
@@ -426,7 +433,7 @@ export function exportJobsCsv(): string {
   }
   return [
     headers.join(","),
-    ...rows.map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")),
+    ...rows.map((row) => row.map((c) => escapeCsvCell(c)).join(",")),
   ].join("\n");
 }
 
@@ -757,22 +764,49 @@ export function importWorkspaceBackup(value: unknown): void {
   if (!validGroups || !validTopics || !validPresets || typeof prefs.delayMs !== "number" || typeof prefs.sendAsAlbum !== "boolean" || typeof prefs.albumSize !== "number") {
     throw new Error("Data sandaran mengandungi medan yang tidak sah.");
   }
+  const now = new Date().toISOString();
+  const cleanGroups: StoredGroup[] = data.groups.map((group) => ({
+    id: group.id,
+    chatId: group.chatId.trim(),
+    title: group.title.trim().slice(0, 128),
+    type: typeof group.type === "string" ? group.type.slice(0, 32) : "group",
+    isActive: group.isActive,
+    testStatus: group.testStatus === "success" || group.testStatus === "failed" ? group.testStatus : null,
+    testMessage: typeof group.testMessage === "string" ? group.testMessage.slice(0, 240) : null,
+    createdAt: typeof group.createdAt === "string" ? group.createdAt : now,
+    updatedAt: typeof group.updatedAt === "string" ? group.updatedAt : now,
+  }));
   const existingGroups = getGroups();
-  const importedGroupIds = new Set(data.groups.map((group) => group.id));
-  saveGroups([...data.groups, ...existingGroups.filter((group) => !importedGroupIds.has(group.id))]);
+  const importedGroupIds = new Set(cleanGroups.map((group) => group.id));
+  saveGroups([...cleanGroups, ...existingGroups.filter((group) => !importedGroupIds.has(group.id))]);
 
   const existingTopics = readJson<Record<string, Array<{ messageThreadId: number; name: string }>>>("tsend_forum_topics_v1", {});
   const mergedTopics = { ...existingTopics };
   for (const [groupId, topics] of Object.entries(data.forumTopics)) {
     const byThreadId = new Map((existingTopics[groupId] || []).map((topic) => [topic.messageThreadId, topic]));
-    for (const topic of topics) byThreadId.set(topic.messageThreadId, topic);
+    for (const topic of topics) {
+      byThreadId.set(topic.messageThreadId, {
+        messageThreadId: topic.messageThreadId,
+        name: topic.name.trim().slice(0, 128),
+      });
+    }
     mergedTopics[groupId] = Array.from(byThreadId.values());
   }
   writeJson("tsend_forum_topics_v1", mergedTopics);
 
   const existingPresets = readJson<Array<{ id: string; name: string; caption: string }>>("tsend_caption_presets_v1", []);
   const mergedPresets = new Map(existingPresets.map((preset) => [preset.id, preset]));
-  for (const preset of data.captionPresets) mergedPresets.set(preset.id, preset);
+  for (const preset of data.captionPresets) {
+    mergedPresets.set(preset.id, {
+      id: preset.id,
+      name: preset.name.trim().slice(0, 80),
+      caption: preset.caption.slice(0, 1024),
+    });
+  }
   writeJson("tsend_caption_presets_v1", Array.from(mergedPresets.values()));
-  savePreferences(prefs);
+  savePreferences({
+    delayMs: Number.isFinite(prefs.delayMs) ? Math.max(0, Math.min(60_000, Math.round(prefs.delayMs))) : 0,
+    sendAsAlbum: prefs.sendAsAlbum,
+    albumSize: Number.isFinite(prefs.albumSize) ? Math.max(2, Math.min(10, Math.round(prefs.albumSize))) : 10,
+  });
 }

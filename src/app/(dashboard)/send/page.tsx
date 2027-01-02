@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Send,
@@ -75,23 +75,50 @@ interface CaptionPreset {
   caption: string;
 }
 
-function sanitizeCaptionHtml(value: string): string {
-  if (typeof DOMParser === "undefined") return value.replace(/[<>]/g, "");
+function renderSafeCaption(value: string): React.ReactNode {
+  if (typeof DOMParser === "undefined") return value;
   const parsed = new DOMParser().parseFromString(value, "text/html");
-  const allowed = new Set(["B", "STRONG", "I", "EM", "U", "S", "CODE", "PRE", "A"]);
-  const clean = (node: Node): string => {
-    if (node.nodeType === Node.TEXT_NODE) return (node.textContent || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    if (!(node instanceof HTMLElement)) return "";
-    const children = Array.from(node.childNodes).map(clean).join("");
-    if (!allowed.has(node.tagName)) return children;
-    if (node.tagName === "A") {
-      const href = node.getAttribute("href") || "";
-      if (!href.startsWith("https://") && !href.startsWith("http://")) return children;
-      return `<a href="${href.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" rel="noopener noreferrer">${children}</a>`;
+  let keyCounter = 0;
+
+  const toNode = (node: Node): React.ReactNode => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+    if (!(node instanceof HTMLElement)) return null;
+    const key = keyCounter++;
+    const children = Array.from(node.childNodes).map(toNode);
+    switch (node.tagName) {
+      case "B":
+      case "STRONG":
+        return <strong key={key}>{children}</strong>;
+      case "I":
+      case "EM":
+        return <em key={key}>{children}</em>;
+      case "U":
+        return <u key={key}>{children}</u>;
+      case "S":
+        return <s key={key}>{children}</s>;
+      case "CODE":
+        return <code key={key} className="rounded bg-black/10 px-1 font-mono text-[11px]">{children}</code>;
+      case "PRE":
+        return <pre key={key} className="overflow-x-auto rounded bg-black/10 p-1.5 font-mono text-[11px]">{children}</pre>;
+      case "BR":
+        return <br key={key} />;
+      case "A": {
+        const href = node.getAttribute("href") || "";
+        if (!href.startsWith("https://") && !href.startsWith("http://")) {
+          return <React.Fragment key={key}>{children}</React.Fragment>;
+        }
+        return (
+          <a key={key} href={href} target="_blank" rel="noopener noreferrer" className="underline">
+            {children}
+          </a>
+        );
+      }
+      default:
+        return <React.Fragment key={key}>{children}</React.Fragment>;
     }
-    return `<${node.tagName.toLowerCase()}>${children}</${node.tagName.toLowerCase()}>`;
   };
-  return Array.from(parsed.body.childNodes).map(clean).join("");
+
+  return Array.from(parsed.body.childNodes).map(toNode);
 }
 
 export default function SendPage() {
@@ -457,10 +484,9 @@ export default function SendPage() {
             })}
           </div>
         )}
-        <div
-          className="whitespace-pre-wrap break-words"
-          dangerouslySetInnerHTML={{ __html: sanitizeCaptionHtml(caption || "Pratonton kapsyen akan muncul di sini.") }}
-        />
+        <div className="whitespace-pre-wrap break-words">
+          {renderSafeCaption(caption || "Pratonton kapsyen akan muncul di sini.")}
+        </div>
         <p className="mt-1 text-right font-mono text-[9px] text-muted-foreground">✓✓</p>
       </div>
     </div>

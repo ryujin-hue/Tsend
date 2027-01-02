@@ -67,6 +67,23 @@ function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+const ALLOWED_QUERY_PARAMS: Record<string, Set<string>> = {
+  getUpdates: new Set(["limit", "timeout", "offset"]),
+};
+
+function sanitizeQueryString(method: string, searchParams: URLSearchParams): string {
+  const allowed = ALLOWED_QUERY_PARAMS[method];
+  if (!allowed) return "";
+  const out = new URLSearchParams();
+  for (const [key, value] of searchParams.entries()) {
+    if (allowed.has(key) && /^-?\d+$/.test(value)) {
+      out.set(key, value);
+    }
+  }
+  const qs = out.toString();
+  return qs ? `?${qs}` : "";
+}
+
 function clientKey(request: Request): string {
   const workspace = request.headers.get("x-workspace-id")?.trim().slice(0, 80) || "";
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
@@ -198,7 +215,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     );
   }
 
-  const telegramUrl = `https://api.telegram.org/bot${botToken}/${method}${requestUrl.search}`;
+const safeQuery = sanitizeQueryString(method, requestUrl.searchParams);
+  const telegramUrl = `https://api.telegram.org/bot${botToken}/${method}${safeQuery}`;
 
   try {
     const init: RequestInit = { method: requestMethod };
