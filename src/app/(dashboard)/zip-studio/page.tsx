@@ -512,8 +512,8 @@ export default function ZipStudioPage() {
               />
               <div className="mt-3 flex flex-wrap gap-1.5 font-mono text-[10.5px] text-muted-foreground">
                 <span className="rounded border border-border bg-card px-2 py-0.5">Maks 50 MB ZIP</span>
-                <span className="rounded border border-border bg-card px-2 py-0.5">Maks 250 fail</span>
-                <span className="rounded border border-border bg-card px-2 py-0.5">150 MB ekstrak</span>
+                <span className="rounded border border-border bg-card px-2 py-0.5">Maks 100 fail</span>
+                <span className="rounded border border-border bg-card px-2 py-0.5">200 MB ekstrak</span>
               </div>
             </div>
 

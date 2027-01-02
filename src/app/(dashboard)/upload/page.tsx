@@ -60,6 +60,8 @@ export default function UploadPage() {
     const checks: Array<{ id: string; file: File }> = [];
     const existing = filesRef.current;
     let totalBytes = existing.reduce((sum, item) => sum + item.file.size, 0);
+    let skippedLimitCount = 0;
+    let skippedSizeCount = 0;
 
     for (const incomingFile of incoming) {
       const extension = incomingFile.name.split(".").pop()?.toLowerCase() ?? "";
@@ -96,18 +98,24 @@ export default function UploadPage() {
       }
       if (existing.length + created.length >= MAX_BATCH_FILES) {
         URL.revokeObjectURL(preview);
-        toast.error(`Had ${MAX_BATCH_FILES} fail setiap sesi dicapai.`);
-        break;
+        skippedLimitCount += 1;
+        continue;
       }
       if (totalBytes + file.size > MAX_SESSION_BYTES) {
         URL.revokeObjectURL(preview);
-        toast.error(`Jumlah saiz sesi melebihi had. Fail ditolak: ${file.name}`);
+        skippedSizeCount += 1;
         continue;
       }
 
       totalBytes += file.size;
       created.push({ id, file, preview, status: "checking", progress: 0 });
       checks.push({ id, file });
+    }
+    if (skippedLimitCount > 0) {
+      toast.error(`Had ${MAX_BATCH_FILES} fail setiap sesi dicapai (${skippedLimitCount} fail dilangkau).`);
+    }
+    if (skippedSizeCount > 0) {
+      toast.error(`Had jumlah saiz sesi 200MB dicapai (${skippedSizeCount} fail dilangkau).`);
     }
     if (!created.length) return;
     filesRef.current = [...existing, ...created];
@@ -232,6 +240,9 @@ export default function UploadPage() {
   const checkingCount = files.filter((f) => f.status === "checking").length;
   const completedCount = files.filter((f) => f.status === "completed").length;
   const errorCount = files.filter((f) => f.status === "error").length;
+  const queuedBytes = files.reduce((sum, item) => sum + item.file.size, 0);
+  const countPct = Math.min(100, Math.round((files.length / MAX_BATCH_FILES) * 100));
+  const bytesPct = Math.min(100, Math.round((queuedBytes / MAX_SESSION_BYTES) * 100));
 
   const retryFailed = () => {
     setFiles((prev) => prev.map((file) =>
@@ -339,6 +350,8 @@ export default function UploadPage() {
         </p>
 
         <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
+          <span className="rounded border border-border bg-muted/50 px-2 py-0.5">Maks {MAX_BATCH_FILES} fail / sesi</span>
+          <span className="rounded border border-border bg-muted/50 px-2 py-0.5">Jumlah ≤ 200MB</span>
           <span className="rounded border border-border bg-muted/50 px-2 py-0.5">Gambar ≤ 10MB</span>
           <span className="rounded border border-border bg-muted/50 px-2 py-0.5">Video ≤ 50MB</span>
           <span className="rounded border border-border bg-muted/50 px-2 py-0.5">Magic-byte check</span>
@@ -434,13 +447,30 @@ export default function UploadPage() {
             </div>
           </div>
 
-          {uploading && (
+          {uploading ? (
             <div className="border-b border-border bg-accent/40 px-4 py-3 sm:px-5">
               <div className="mb-1.5 flex justify-between text-xs font-medium text-foreground">
                 <span>Memproses thumbnail &amp; menyimpan...</span>
                 <span className="font-mono tabular-nums text-primary">{progress}%</span>
               </div>
               <Progress value={progress} className="h-1.5" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 border-b border-border bg-muted/25 px-4 py-2.5 text-[11px] sm:grid-cols-2 sm:px-5">
+              <div className="space-y-1">
+                <div className="flex justify-between font-mono tabular-nums text-muted-foreground">
+                  <span>Had fail sesi</span>
+                  <span className="text-foreground">{files.length}/{MAX_BATCH_FILES}</span>
+                </div>
+                <Progress value={countPct} className="h-1" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between font-mono tabular-nums text-muted-foreground">
+                  <span>Had saiz sesi</span>
+                  <span className="text-foreground">{formatFileSize(queuedBytes)} / 200 MB</span>
+                </div>
+                <Progress value={bytesPct} className="h-1" />
+              </div>
             </div>
           )}
 

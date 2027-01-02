@@ -41,6 +41,13 @@ import { cn, formatFileSize, isVideoMedia } from "@/lib/utils";
 import { toast } from "sonner";
 import { getStoredBotToken } from "@/lib/client-token";
 import {
+  ALLOWED_TYPES,
+  MAX_BATCH_FILES,
+  MAX_FILE_SIZE,
+  MAX_SESSION_BYTES,
+  MAX_VIDEO_SIZE,
+} from "@/lib/config";
+import {
   createJob,
   getAllImageRecords,
   getGroups,
@@ -202,10 +209,40 @@ export default function SendPage() {
     );
   }, [groups, deferredGrpSearch]);
 
+  const selectWithLimits = (candidates: ImageItem[]) => {
+    const picked: string[] = [];
+    let bytes = 0;
+    let skipped = 0;
+    for (const item of candidates) {
+      if (picked.length >= MAX_BATCH_FILES || bytes + item.fileSize > MAX_SESSION_BYTES) {
+        skipped += 1;
+        continue;
+      }
+      picked.push(item.id);
+      bytes += item.fileSize;
+    }
+    if (skipped > 0) {
+      toast.warning(`Had sesi ${MAX_BATCH_FILES} fail / 200MB: ${skipped} media tidak dipilih.`);
+    }
+    return picked;
+  };
+
   const toggleImage = (id: string) => {
-    setSelectedImages((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedImages((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      const item = imagesById.get(id);
+      if (!item) return prev;
+      if (prev.length >= MAX_BATCH_FILES) {
+        toast.error(`Had ${MAX_BATCH_FILES} fail setiap sesi dicapai.`);
+        return prev;
+      }
+      const currentBytes = prev.reduce((sum, imgId) => sum + (imagesById.get(imgId)?.fileSize ?? 0), 0);
+      if (currentBytes + item.fileSize > MAX_SESSION_BYTES) {
+        toast.error("Jumlah saiz pilihan melebihi had 200MB setiap sesi.");
+        return prev;
+      }
+      return [...prev, id];
+    });
   };
 
   const toggleGroup = (id: string) => {
@@ -217,6 +254,10 @@ export default function SendPage() {
   const orderedImages = selectedImages
     .map((id) => imagesById.get(id))
     .filter((image): image is ImageItem => Boolean(image));
+  const selectedTotalBytes = useMemo(
+    () => orderedImages.reduce((sum, image) => sum + image.fileSize, 0),
+    [orderedImages]
+  );
   const totalHits = selectedImages.length * selectedGroups.length;
 
   /** Pre-flight album chunking preview (per target group). */
@@ -504,22 +545,52 @@ export default function SendPage() {
                     const files = Array.from(event.target.files || []);
                     event.target.value = "";
                     if (!files.length) return;
-                    const supported = files.filter((file) =>
-                      file.type.startsWith("image/") || file.type === "video/mp4" || /\.mp4$/i.test(file.name)
-                    );
+                    const supported: File[] = [];
+                    let totalBytes = 0;
+                    let skipped = 0;
+                    for (const incoming of files) {
+                      const ext = incoming.name.split(".").pop()?.toLowerCase() ?? "";
+                      const inferred =
+                        incoming.type ||
+                        (ext === "mp4" ? "video/mp4" :
+                          ext === "mov" ? "video/quicktime" :
+                          ext === "webm" ? "video/webm" :
+                          ext === "jpg" || ext === "jpeg" ? "image/jpeg" :
+                          ext === "png" ? "image/png" :
+                          ext === "gif" ? "image/gif" :
+                          ext === "webp" ? "image/webp" : "");
+                      if (!ALLOWED_TYPES.includes(inferred)) continue;
+                      const isVid = inferred.startsWith("video/");
+                      if (isVid && incoming.size > MAX_VIDEO_SIZE) { skipped += 1; continue; }
+                      if (!isVid && incoming.size > MAX_FILE_SIZE * 3) { skipped += 1; continue; }
+                      if (supported.length >= MAX_BATCH_FILES || totalBytes + incoming.size > MAX_SESSION_BYTES) {
+                        skipped += 1;
+                        continue;
+                      }
+                      totalBytes += incoming.size;
+                      supported.push(
+                        incoming.type === inferred
+                          ? incoming
+                          : new File([incoming], incoming.name, { type: inferred, lastModified: incoming.lastModified })
+                      );
+                    }
                     if (!supported.length) {
-                      toast.error("Folder ini tiada gambar atau video MP4 yang disokong.");
+                      toast.error("Folder ini tiada media yang disokong dalam had 100 fail / 200MB.");
                       return;
                     }
                     try {
-                      await addImageFiles(supported);
+                      await addImageFiles(supported, undefined, true);
                       const records = await getAllImageRecords();
                       revokeImageItems(imagesRef.current);
                       const mapped = records.map(toImageItem);
                       imagesRef.current = mapped;
                       setImages(mapped);
                       setSelectedFolder("all");
-                      toast.success(supported.length + " imej daripada folder berjaya ditambah ke Gallery.");
+                      toast.success(
+                        skipped > 0
+                          ? `${supported.length} media ditambah (${skipped} dilangkau kerana had 100 fail / 200MB).`
+                          : `${supported.length} media daripada folder berjaya ditambah ke Gallery.`
+                      );
                     } catch (error) {
                       toast.error(error instanceof Error ? error.message : "Gagal membaca folder.");
                     }
@@ -551,7 +622,7 @@ export default function SendPage() {
                     setSelectedImages(
                       selectedImages.length === filteredImages.length
                         ? []
-                        : filteredImages.map((i) => i.id)
+                        : selectWithLimits(filteredImages)
                     )
                   }
                 >
@@ -572,12 +643,12 @@ export default function SendPage() {
                       setSelectedFolder(nextFolder);
                       if (nextFolder !== "all") {
                         setSelectedImages(
-                          images
-                            .filter((image) => {
+                          selectWithLimits(
+                            images.filter((image) => {
                               const folder = image.folderPath || "";
                               return folder === nextFolder || folder.startsWith(nextFolder + "/");
                             })
-                            .map((image) => image.id)
+                          )
                         );
                       }
                     }}
@@ -1045,7 +1116,15 @@ export default function SendPage() {
             <div className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-3 text-xs">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Gambar dipilih</span>
-                <span className="font-mono font-semibold text-foreground tabular-nums">{selectedImages.length}</span>
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {selectedImages.length}/{MAX_BATCH_FILES}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Saiz sesi dipilih</span>
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {formatFileSize(selectedTotalBytes)} / 200 MB
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Group dipilih</span>

@@ -7,7 +7,7 @@ export const MAX_VALIDATE_BYTES = MAX_VIDEO_BYTES;
 // Extra room for multipart boundaries and text fields around a 50 MB file.
 export const MAX_MULTIPART_BYTES = 52 * 1024 * 1024;
 
-export const MAX_BATCH_FILES = 30;
+export const MAX_BATCH_FILES = 100;
 export const MAX_SESSION_BYTES = 200 * 1024 * 1024;
 export const MEDIA_RETENTION_DAYS = 7;
 

@@ -451,16 +451,18 @@ export interface MediaQueueUpdate {
   error?: string;
 }
 
+export type SavedImageMeta = Omit<StoredImageRecord, "blob" | "thumbnailBlob">;
+
 export async function addImageFiles(
   files: File[],
   onProgress?: (done: number, total: number) => void,
   optimizeLarge = false,
   onItemUpdate?: (index: number, update: MediaQueueUpdate) => void
-): Promise<StoredImageRecord[]> {
+): Promise<SavedImageMeta[]> {
   if (!files.length) return [];
   const db = await openMediaDb();
   const batchId = uid("batch");
-  const savedByIndex: Array<StoredImageRecord | null> = new Array(files.length).fill(null);
+  const savedByIndex: Array<SavedImageMeta | null> = new Array(files.length).fill(null);
   let finished = 0;
 
   const putRecord = (record: StoredImageRecord) =>
@@ -504,7 +506,11 @@ export async function addImageFiles(
           expiresAt: addDaysIso(now, MEDIA_RETENTION_DAYS),
         };
         await putRecord(record);
-        savedByIndex[index] = record;
+        // Drop blob references immediately so 100-file / 200MB imports stay lean in RAM.
+        const { blob: _blob, thumbnailBlob: _thumb, ...meta } = record;
+        void _blob;
+        void _thumb;
+        savedByIndex[index] = meta;
         finished += 1;
         onProgress?.(finished, files.length);
         onItemUpdate?.(index, { status: "success", progress: 100 });
@@ -519,7 +525,7 @@ export async function addImageFiles(
   );
 
   db.close();
-  return savedByIndex.filter((record): record is StoredImageRecord => Boolean(record));
+  return savedByIndex.filter((record): record is SavedImageMeta => Boolean(record));
 }
 
 export async function getAllImageRecords(): Promise<StoredImageRecord[]> {

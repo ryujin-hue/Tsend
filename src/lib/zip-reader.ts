@@ -4,8 +4,8 @@ export interface ExtractedZipFile {
 }
 
 const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
-const MAX_EXTRACTED_BYTES = 150 * 1024 * 1024;
-const MAX_ENTRIES = 250;
+const MAX_EXTRACTED_BYTES = 200 * 1024 * 1024;
+const MAX_ENTRIES = 100;
 
 function safePath(path: string): string | null {
   const normalized = path.replace(/\\/g, "/");
@@ -47,7 +47,7 @@ export async function extractZip(file: File): Promise<ExtractedZipFile[]> {
 
   const entryCount = view.getUint16(eocd + 10, true);
   const centralOffset = view.getUint32(eocd + 16, true);
-  if (entryCount > MAX_ENTRIES) throw new Error("ZIP mengandungi terlalu banyak item (maksimum 250).");
+  if (entryCount > MAX_ENTRIES) throw new Error("ZIP mengandungi terlalu banyak item (maksimum 100).");
   if (entryCount === 0xffff || centralOffset === 0xffffffff) {
     throw new Error("ZIP64 belum disokong. Gunakan ZIP standard.");
   }
@@ -86,7 +86,7 @@ export async function extractZip(file: File): Promise<ExtractedZipFile[]> {
     }
     totalUncompressed += uncompressedSize;
     if (totalUncompressed > MAX_EXTRACTED_BYTES) {
-      throw new Error("Jumlah kandungan ZIP melebihi had 150 MiB.");
+      throw new Error("Jumlah kandungan ZIP melebihi had 200 MiB.");
     }
     if (compressedSize > 0 && uncompressedSize / compressedSize > 100) {
       throw new Error(`Nisbah mampatan luar biasa dikesan pada ${path}. Arkib dihentikan demi keselamatan.`);
