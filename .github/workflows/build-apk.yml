@@ -135,6 +135,70 @@ jobs:
           echo "path=$APK_PATH" >> "$GITHUB_OUTPUT"
           echo "Built APK: $APK_PATH ($(du -h "$APK_PATH" | cut -f1))"
 
+      - name: Generate release notes from git commits
+        id: notes
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          def run(cmd):
+              return subprocess.check_output(cmd, text=True).strip()
+
+          tags = run(["git", "tag", "--list", "apk-v*", "--sort=-creatordate"]).splitlines()
+          prev_tag = tags[0] if tags else ""
+
+          log_cmd = ["git", "log", "--no-merges", "--pretty=format:%s"]
+          if prev_tag:
+              log_cmd.append(f"{prev_tag}..HEAD")
+          else:
+              log_cmd.extend(["-n", "20"])
+
+          subjects = [line.strip() for line in run(log_cmd).splitlines() if line.strip()]
+
+          fixes = []
+          features = []
+          seen = set()
+
+          def clean_subject(raw: str) -> str:
+              text = re.sub(r"^[a-zA-Z]+(\([^)]*\))?!?:\s*", "", raw).strip()
+              text = text.replace("[skip ci]", "").strip()
+              if not text:
+                  return ""
+              text = text[0].upper() + text[1:]
+              if not text.endswith("."):
+                  text += "."
+              return text
+
+          for s in subjects:
+              lower = s.lower()
+              if "[skip ci]" in lower or lower.startswith("chore(apk): bump version"):
+                  continue
+              if lower.startswith(("chore", "docs", "ci", "test", "style", "refactor")):
+                  continue
+              cleaned = clean_subject(s)
+              if not cleaned or cleaned in seen:
+                  continue
+              seen.add(cleaned)
+              if lower.startswith(("fix", "bug", "hotfix", "security")):
+                  fixes.append(f"- {cleaned}")
+              else:
+                  features.append(f"- {cleaned}")
+
+          sections = []
+          if fixes:
+              sections.append("## Bug Fixes\n" + "\n".join(fixes))
+          if features:
+              sections.append("## New Features\n" + "\n".join(features))
+
+          if not sections:
+              sections.append("## Bug Fixes\n- General stability and performance improvements.")
+
+          Path("release-notes.md").write_text("\n\n".join(sections) + "\n", encoding="utf-8")
+          PY
+          cat release-notes.md
+
       - name: Commit bumped version.properties
         run: |
           git config user.name "github-actions[bot]"
@@ -148,13 +212,7 @@ jobs:
         with:
           tag_name: apk-v${{ steps.version.outputs.name }}
           name: Tsend APK v${{ steps.version.outputs.name }}
-          body: |
-            **Tsend Android APK v${{ steps.version.outputs.name }}** (`versionCode: ${{ steps.version.outputs.code }}`)
-
-            - **Application ID:** `com.ryujin.tsend`
-            - **In-place update ready:** Signed with the fixed release keystore so installing over a previous release keeps all local `IndexedDB` media and `localStorage` settings intact.
-            - **Native Splash Screen:** `@capacitor/splash-screen` dark studio theme (`#09090b`) with spinner until initial React hydration completes.
-            - **Direct Telegram API:** Automatically bypasses the relative web proxy in native APK mode.
+          body_path: release-notes.md
           files: ${{ steps.apk.outputs.path }}
           draft: false
           prerelease: false
